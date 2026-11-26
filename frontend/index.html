@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#006861" />
+    <meta name="description" content="CuraHealth - Integrated Mobile Healthcare Platform" />
+    <link rel="icon" type="image/svg+xml" href="https://lh3.googleusercontent.com/aida/ALJJyrDmK8nEc1ou9FhesCEOrwC7-QRtHaJjTZ93KF3UJs8sZ4FsTBQzXOAsvewQ72KpAQ2-WQV_6uUZONRugVxP6j3sJKf-SlH48uRnqbzLA3_e3mn0OWnJnRlROBitKLbxWpmvAoVqmdfCeYEPLAN0JIwIODZ4t3rqjz4cU-MNMShHNlusDK6v4Jslo2GNJPkhq-B-cfJnHGyaLUbNps3y_2VkRBY9gpj_IJoWqgMNYya6" />
+    
+    <!-- Google Fonts: Inter & Material Symbols Outlined -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
+    
+    <!-- Tailwind CSS CDN & Config -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "tertiary-container": "#697774",
+              "surface-container-highest": "#d0e5f9",
+              "surface-bright": "#f6f9ff",
+              "surface-container": "#e1f0ff",
+              "on-primary-fixed-variant": "#00504a",
+              "inverse-on-surface": "#e6f2ff",
+              "on-primary-fixed": "#00201d",
+              "on-primary-container": "#f3fffc",
+              "primary-container": "#00837a",
+              "on-surface-variant": "#3d4947",
+              "surface-tint": "#006a63",
+              "background": "#f6f9ff",
+              "tertiary": "#515f5c",
+              "secondary-fixed": "#dae4ee",
+              "on-secondary-container": "#5a646d",
+              "primary-fixed": "#83f5ea",
+              "secondary-fixed-dim": "#bec8d2",
+              "surface-container-high": "#d6ebff",
+              "tertiary-fixed-dim": "#bbcac6",
+              "surface": "#f6f9ff",
+              "on-secondary-fixed": "#131d24",
+              "primary-fixed-dim": "#65d9cd",
+              "on-secondary-fixed-variant": "#3e4851",
+              "on-error-container": "#93000a",
+              "tertiary-fixed": "#d7e6e2",
+              "inverse-surface": "#1f3242",
+              "primary": "#006861",
+              "on-tertiary-fixed": "#111e1c",
+              "on-error": "#ffffff",
+              "outline-variant": "#bcc9c7",
+              "inverse-primary": "#65d9cd",
+              "secondary": "#566069",
+              "on-secondary": "#ffffff",
+              "surface-container-low": "#ecf5ff",
+              "on-surface": "#081d2c",
+              "surface-variant": "#d0e5f9",
+              "on-background": "#081d2c",
+              "on-tertiary-container": "#f4fffc",
+              "surface-dim": "#c8dcf0",
+              "error": "#ba1a1a",
+              "outline": "#6d7a77",
+              "on-tertiary-fixed-variant": "#3c4947",
+              "secondary-container": "#d7e1ec",
+              "on-tertiary": "#ffffff",
+              "error-container": "#ffdad6",
+              "on-primary": "#ffffff",
+              "surface-container-lowest": "#ffffff"
+            },
+            borderRadius: {
+              "DEFAULT": "0.25rem",
+              "lg": "0.5rem",
+              "xl": "0.75rem",
+              "2xl": "1rem",
+              "3xl": "1.5rem",
+              "full": "9999px"
+            },
+            spacing: {
+              "space-xs": "0.25rem",
+              "space-sm": "0.5rem",
+              "space-md": "1rem",
+              "space-lg": "1.5rem",
+              "space-xl": "2rem",
+              "margin": "1rem",
+              "gutter": "1rem"
+            },
+            fontFamily: {
+              sans: ["Inter", "sans-serif"],
+              "body-lg": ["Inter", "sans-serif"],
+              "body-sm": ["Inter", "sans-serif"],
+              "headline-md": ["Inter", "sans-serif"],
+              "label-lg": ["Inter", "sans-serif"],
+              "headline-sm": ["Inter", "sans-serif"],
+              "label-md": ["Inter", "sans-serif"],
+              "body-md": ["Inter", "sans-serif"],
+              "display-lg": ["Inter", "sans-serif"],
+              "headline-lg": ["Inter", "sans-serif"],
+              "label-sm": ["Inter", "sans-serif"]
+            },
+            fontSize: {
+              "body-lg": ["17px", { lineHeight: "26px", fontWeight: "400" }],
+              "body-sm": ["13px", { lineHeight: "18px", fontWeight: "400" }],
+              "headline-md": ["22px", { lineHeight: "30px", letterSpacing: "-0.01em", fontWeight: "600" }],
+              "label-lg": ["15px", { lineHeight: "20px", letterSpacing: "0.01em", fontWeight: "600" }],
+              "headline-sm": ["18px", { lineHeight: "26px", fontWeight: "600" }],
+              "label-md": ["13px", { lineHeight: "18px", letterSpacing: "0.01em", fontWeight: "600" }],
+              "body-md": ["15px", { lineHeight: "22px", fontWeight: "400" }],
+              "display-lg": ["32px", { lineHeight: "40px", letterSpacing: "-0.02em", fontWeight: "700" }],
+              "headline-lg": ["26px", { lineHeight: "34px", letterSpacing: "-0.015em", fontWeight: "700" }],
+              "label-sm": ["11px", { lineHeight: "14px", letterSpacing: "0.02em", fontWeight: "500" }]
+            }
+          }
+        }
+      };
+    </script>
+    <title>CuraHealth | Healthcare & Diagnostics</title>
+  </head>
+  <body class="bg-[#f0f4f8] text-[#081d2c] font-sans antialiased overflow-x-hidden selection:bg-[#006861] selection:text-white">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
