@@ -1,24 +1,21 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router';
-import { useHealth } from '../context/HealthContext';
+import { useCart, useUi } from '../context/contexts';
+import { useAppointments, useProducts, useSpecialties } from '../hooks/queries';
+import { statusLabel } from '../constants/statuses';
 import { USER_PATHS } from '../paths';
-import { doctorSpecialties, pharmacyProducts } from '../data/mockData';
 
 export const HomePage = () => {
-  const {
-    goTo,
-    setIsSosModalOpen,
-    setIsPrescriptionModalOpen,
-    joinVideoRoom,
-    appointments,
-    updateCartQuantity,
-    cart,
-    showToast
-  } = useHealth();
+  const { goTo, setIsSosModalOpen, setIsPrescriptionModalOpen, joinVideoRoom, showToast } = useUi();
+  const { updateCartQuantity, cart } = useCart();
+  const { data: appointments = [] } = useAppointments();
+  const { data: doctorSpecialties = [] } = useSpecialties();
+  const { data: pharmacyProducts = [] } = useProducts();
 
   const [searchQuery, setSearchQuery] = useState('');
 
   const upcomingApt = appointments[0];
+  const upcomingIsVideo = upcomingApt?.mode === 'video';
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -53,7 +50,7 @@ export const HomePage = () => {
           <button
             type="button"
             aria-label="Voice Search"
-            onClick={() => showToast('Listening for doctor or medicine voice query...')}
+            onClick={() => showToast('Voice search is not available yet', 'info')}
             className="w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors shrink-0"
           >
             <span className="material-symbols-outlined text-[20px]">mic</span>
@@ -74,8 +71,8 @@ export const HomePage = () => {
           <div className="relative overflow-hidden rounded-2xl bg-surface-container-lowest shadow-md p-space-md lg:p-6 flex flex-col gap-space-sm lg:grid lg:grid-cols-[1fr_360px] lg:items-center lg:gap-x-10 lg:gap-y-3 border border-surface-container">
             <div className="flex items-center justify-between lg:col-span-2">
               <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm font-semibold">
-                <span className="w-2 h-2 rounded-full bg-primary animate-ping"></span>
-                <span>{upcomingApt.timeRemaining}</span>
+                <span className="w-2 h-2 rounded-full bg-primary"></span>
+                <span>{statusLabel('appointment', upcomingApt.status)}</span>
               </div>
               <span className="font-label-sm text-label-sm text-on-surface-variant font-medium">
                 {upcomingApt.scheduledTime}
@@ -105,20 +102,31 @@ export const HomePage = () => {
                   {upcomingApt.doctor.specialty} • {upcomingApt.doctor.hospital}
                 </p>
                 <div className="flex items-center gap-1 mt-0.5 text-primary font-label-sm text-[12px]">
-                  <span className="material-symbols-outlined text-[14px]">videocam</span>
-                  <span>HD Video Consultation</span>
+                  <span className="material-symbols-outlined text-[14px]">{upcomingIsVideo ? 'videocam' : 'apartment'}</span>
+                  <span>{upcomingApt.type}</span>
                 </div>
               </div>
             </div>
             <div className="flex items-center gap-space-sm pt-1 lg:pt-0">
-              <button
-                type="button"
-                onClick={() => joinVideoRoom(upcomingApt)}
-                className="flex-1 h-11 rounded-full bg-primary text-on-primary font-label-lg text-label-lg font-semibold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-transform hover:bg-primary-container"
-              >
-                <span className="material-symbols-outlined text-[18px]">video_call</span>
-                <span>Join Video Room</span>
-              </button>
+              {upcomingIsVideo ? (
+                <button
+                  type="button"
+                  onClick={() => joinVideoRoom(upcomingApt)}
+                  className="flex-1 h-11 rounded-full bg-primary text-on-primary font-label-lg text-label-lg font-semibold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-transform hover:bg-primary-container"
+                >
+                  <span className="material-symbols-outlined text-[18px]">video_call</span>
+                  <span>Join Video Room</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => goTo('bookings')}
+                  className="flex-1 h-11 rounded-full bg-primary text-on-primary font-label-lg text-label-lg font-semibold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-transform hover:bg-primary-container"
+                >
+                  <span className="material-symbols-outlined text-[18px]">event</span>
+                  <span>View booking</span>
+                </button>
+              )}
               <button
                 aria-label="Appointment details"
                 onClick={() => goTo('bookings')}
@@ -157,13 +165,12 @@ export const HomePage = () => {
                 <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary font-label-sm text-[11px] font-semibold">
                   Video & Clinic
                 </span>
-                <span className="font-label-sm text-[11px] text-tertiary">3,500+ Verified</span>
               </div>
               <h4 className="font-headline-sm text-headline-sm text-on-surface font-bold mt-1">
                 Consult Doctor
               </h4>
               <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5 line-clamp-2">
-                Instant video chat or in-clinic visit in 15 mins
+                Book a video consultation or an in-clinic visit
               </p>
               <button className="mt-space-sm self-start h-9 px-4 rounded-full bg-primary text-on-primary font-label-md text-label-md font-semibold flex items-center gap-1 shadow-sm group-hover:bg-primary-container transition-colors">
                 <span>Book Doctor</span>
@@ -187,15 +194,14 @@ export const HomePage = () => {
             <div className="flex flex-col max-w-[62%] z-10">
               <div className="flex items-center gap-1.5">
                 <span className="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-fixed-variant font-label-sm text-[11px] font-semibold">
-                  ⚡ Delivery in 60 Mins
+                  Pharmacy
                 </span>
-                <span className="font-label-sm text-[11px] text-primary font-bold">20% Off</span>
               </div>
               <h4 className="font-headline-sm text-headline-sm text-on-surface font-bold mt-1">
                 Order Medicines
               </h4>
               <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5 line-clamp-2">
-                Upload prescription or pick authentic generic medicines
+                Browse medicines and track your orders
               </p>
               <button className="mt-space-sm self-start h-9 px-4 rounded-full bg-primary text-on-primary font-label-md text-label-md font-semibold flex items-center gap-1 shadow-sm group-hover:bg-primary-container transition-colors">
                 <span>Order Now</span>
@@ -221,13 +227,12 @@ export const HomePage = () => {
                 <span className="px-2 py-0.5 rounded-full bg-surface-container text-primary font-label-sm text-[11px] font-semibold">
                   Home Pickup
                 </span>
-                <span className="font-label-sm text-[11px] text-tertiary font-medium">NABL Certified</span>
               </div>
               <h4 className="font-headline-sm text-headline-sm text-on-surface font-bold mt-1">
                 Book Lab Tests
               </h4>
               <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5 line-clamp-2">
-                100% sterile sample collection from your doorstep
+                Home sample collection or a visit to the lab
               </p>
               <button className="mt-space-sm self-start h-9 px-4 rounded-full bg-primary text-on-primary font-label-md text-label-md font-semibold flex items-center gap-1 shadow-sm group-hover:bg-primary-container transition-colors">
                 <span>Book Test</span>
@@ -314,10 +319,7 @@ export const HomePage = () => {
           <div className="absolute -right-8 -bottom-8 w-36 h-36 rounded-full bg-primary-fixed/20 pointer-events-none"></div>
           <div className="flex items-center justify-between z-10">
             <span className="px-2.5 py-0.5 rounded-full bg-on-primary/20 backdrop-blur-md font-label-sm text-[11px] font-bold uppercase tracking-wider text-on-primary">
-              Most Popular
-            </span>
-            <span className="font-label-sm text-label-sm font-semibold text-primary-fixed">
-              65% Discount
+              Lab package
             </span>
           </div>
           <div className="z-10 mt-2">
@@ -325,19 +327,16 @@ export const HomePage = () => {
               Full Body Health Checkup
             </h4>
             <p className="font-body-sm text-[12px] opacity-90">
-              Covers 83 Essential Parameters including Liver, Lipid & Thyroid
+              Liver, lipid, thyroid and more in one package. See what&apos;s included and the price.
             </p>
           </div>
-          <div className="flex items-center justify-between pt-2 z-10">
-            <div className="flex items-baseline gap-1.5">
-              <span className="font-headline-sm text-headline-sm font-bold">₹1,299</span>
-              <span className="font-body-sm text-[12px] line-through opacity-70">₹3,750</span>
-            </div>
+          <div className="flex items-center justify-end pt-2 z-10">
             <button
+              type="button"
               onClick={() => goTo('labs')}
               className="h-8 px-3 rounded-full bg-surface-container-lowest text-primary font-label-md text-label-md font-bold shadow-sm active:scale-95 transition-transform hover:bg-surface-container"
             >
-              Book Package
+              View package
             </button>
           </div>
         </div>
@@ -352,7 +351,7 @@ export const HomePage = () => {
               Find Specialists
             </h3>
             <p className="font-body-sm text-[12px] text-on-surface-variant">
-              Verified doctors from top accredited hospitals
+              Browse doctors by specialty (sample data)
             </p>
           </div>
           <button
@@ -377,11 +376,8 @@ export const HomePage = () => {
               <span className="font-label-md text-label-md text-on-surface font-semibold truncate w-full">
                 {spec.label}
               </span>
-              <span className="font-body-sm text-[11px] text-on-surface-variant mt-0.5">
-                Top Specialists
-              </span>
               <span className="font-label-sm text-[11px] text-primary font-bold mt-1.5">
-                From ₹499
+                View doctors
               </span>
             </Link>
           ))}
@@ -396,7 +392,7 @@ export const HomePage = () => {
               Pharmacy Essentials
             </h3>
             <p className="font-body-sm text-[12px] text-on-surface-variant">
-              Guaranteed delivery within 60 minutes
+              Sample products for demonstration
             </p>
           </div>
           <button
@@ -472,19 +468,19 @@ export const HomePage = () => {
       {/* Daily Health Tip & Article */}
       <section className="px-margin pt-space-lg mb-space-md lg:px-0 lg:pt-12 lg:mb-0">
         <div
-          onClick={() => showToast('Full clinical article: 5 simple ways to manage seasonal allergy flare-ups')}
+          onClick={() => showToast('Health articles are coming in a later update', 'info')}
           className="rounded-2xl bg-surface-container-lowest p-space-md shadow-sm flex gap-space-md items-center cursor-pointer hover:shadow-md transition-shadow border border-surface-container/60"
         >
           <div className="flex flex-col flex-1 min-w-0">
             <div className="flex items-center gap-1 text-primary font-label-sm text-[11px] font-semibold mb-1">
               <span className="material-symbols-outlined text-[14px]">lightbulb</span>
-              <span>DAILY DOCTOR TIP</span>
+              <span>HEALTH TIP</span>
             </div>
             <h4 className="font-label-lg text-label-lg text-on-surface font-bold leading-snug">
               5 simple ways to manage seasonal allergy flare-ups
             </h4>
             <p className="font-body-sm text-[12px] text-on-surface-variant mt-1 line-clamp-2">
-              Reviewed by Dr. Rahul Mehta, Pulmonologist • 3 min read
+              Sample content — not yet medically reviewed
             </p>
           </div>
           <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0 shadow-inner">

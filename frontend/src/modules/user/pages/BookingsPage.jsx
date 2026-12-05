@@ -1,5 +1,10 @@
 import React, { useState } from 'react';
-import { useHealth } from '../context/HealthContext';
+import { useUi } from '../context/contexts';
+import { useAppointments, useLabBookings } from '../hooks/queries';
+import { useMemberFilter } from '../hooks/useMemberFilter';
+import { MemberFilter } from '../components/common/MemberSwitcher';
+import { statusLabel } from '../constants/statuses';
+import { ErrorState, LoadingState } from '../components/feedback/StatusViews';
 
 /** Small icon + text line used for booking details. */
 const Detail = ({ icon, children, className = '' }) => (
@@ -26,8 +31,14 @@ const EmptyState = ({ icon, text, actionLabel, onAction }) => (
 );
 
 export const BookingsPage = () => {
-  const { appointments, labBookings, joinVideoRoom, goTo, showToast } = useHealth();
+  const { joinVideoRoom, goTo, showToast } = useUi();
+  const appointmentsQuery = useAppointments();
+  const labBookingsQuery = useLabBookings();
+  const [memberFilter, setMemberFilter, filterByMember] = useMemberFilter();
+  const appointments = filterByMember(appointmentsQuery.data ?? []);
+  const labBookings = filterByMember(labBookingsQuery.data ?? []);
   const [selectedSubTab, setSelectedSubTab] = useState('doctors'); // 'doctors' | 'labs'
+  const activeQuery = selectedSubTab === 'doctors' ? appointmentsQuery : labBookingsQuery;
 
   const tabs = [
     { id: 'doctors', label: 'Doctors', icon: 'stethoscope', count: appointments.length },
@@ -40,6 +51,10 @@ export const BookingsPage = () => {
       <div className="hidden lg:block mb-6">
         <h1 className="text-[34px] leading-tight font-bold text-on-surface">My Bookings</h1>
         <p className="text-[15px] text-on-surface-variant mt-1">Track your consultations and lab tests</p>
+      </div>
+
+      <div className="mb-3">
+        <MemberFilter value={memberFilter} onChange={setMemberFilter} />
       </div>
 
       {/* Doctors / Lab Tests switch */}
@@ -73,7 +88,11 @@ export const BookingsPage = () => {
 
       {/* Booking cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:gap-5 mt-4 lg:mt-6 items-start">
-        {selectedSubTab === 'doctors' ? (
+        {activeQuery.error && !activeQuery.data ? (
+          <ErrorState error={activeQuery.error} onRetry={activeQuery.reload} title="Couldn't load your bookings" />
+        ) : activeQuery.isLoading ? (
+          <LoadingState label="Loading your bookings…" />
+        ) : selectedSubTab === 'doctors' ? (
           appointments.length === 0 ? (
             <EmptyState
               icon="event_busy"
@@ -83,7 +102,7 @@ export const BookingsPage = () => {
             />
           ) : (
             appointments.map((apt) => {
-              const isVideo = apt.type.includes('Video');
+              const isVideo = apt.mode === 'video';
               return (
                 <article
                   key={apt.id}
@@ -103,7 +122,7 @@ export const BookingsPage = () => {
                   {/* Status */}
                   <div className="flex items-center gap-2 self-start max-w-full px-2.5 py-1 rounded-lg bg-primary-fixed/60 text-on-primary-fixed text-[12px] font-semibold">
                     <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0 animate-pulse" />
-                    <span className="truncate">{apt.timeRemaining || apt.status}</span>
+                    <span className="truncate">{statusLabel('appointment', apt.status)}</span>
                   </div>
 
                   {/* Details */}
@@ -111,14 +130,16 @@ export const BookingsPage = () => {
                     <Detail icon="schedule">{apt.scheduledTime}</Detail>
                     <Detail icon={isVideo ? 'videocam' : 'apartment'}>{isVideo ? 'Video call' : 'Clinic visit'}</Detail>
                     <Detail icon="person">Patient: {patientLabel(apt.patient)}</Detail>
-                    <Detail icon="payments">₹{apt.fee} paid</Detail>
+                    <Detail icon="payments">
+                      ₹{apt.fee} · {apt.paymentStatus ? statusLabel('payment', apt.paymentStatus) : 'not paid (test mode)'}
+                    </Detail>
                   </div>
 
                   {/* Actions */}
                   <div className={`grid gap-2 pt-1 ${isVideo ? 'grid-cols-2' : 'grid-cols-1'}`}>
                     <button
                       type="button"
-                      onClick={() => showToast('Prescription will be generated after call completion')}
+                      onClick={() => showToast('Consultation summaries will be available in a later update', 'info')}
                       className="h-10 rounded-xl bg-surface-container text-on-surface text-sm font-semibold whitespace-nowrap hover:bg-surface-container-high transition-colors"
                     >
                       View summary
@@ -165,20 +186,20 @@ export const BookingsPage = () => {
               {/* Status */}
               <div className="flex items-center gap-2 self-start max-w-full px-2.5 py-1 rounded-lg bg-surface-container text-primary text-[12px] font-semibold">
                 <span className="material-symbols-outlined text-[14px] shrink-0">home_health</span>
-                <span className="truncate">{b.status}</span>
+                <span className="truncate">{statusLabel('lab', b.status)}</span>
               </div>
 
               {/* Details */}
               <div className="flex flex-col gap-1.5">
                 <Detail icon="schedule">{b.dateSlot}</Detail>
                 <Detail icon="person">Patient: {patientLabel(b.patient)}</Detail>
-                <Detail icon="location_on">{b.address}</Detail>
+                {b.address && <Detail icon="location_on">{b.address}</Detail>}
               </div>
 
               {/* Actions */}
               <button
                 type="button"
-                onClick={() => showToast('Sample collection tracking: Phlebotomist is on schedule')}
+                onClick={() => showToast('Sample collection tracking will be available in a later update', 'info')}
                 className="h-10 mt-1 rounded-xl bg-surface-container text-on-surface text-sm font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 hover:bg-surface-container-high transition-colors"
               >
                 <span className="material-symbols-outlined text-[18px]">local_shipping</span>

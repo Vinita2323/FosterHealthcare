@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
-import { useHealth } from '../../context/HealthContext';
+import React, { useRef, useState } from 'react';
+import { useAuth, usePatient, useUi } from '../../context/contexts';
 import { useBodyScrollLock } from '../../../../hooks/useBodyScrollLock';
+import { appointmentsApi, newIdempotencyKey, errorMessage } from '../../services/api';
+import { refreshUserData } from '../../hooks/queries';
 import {
   availableSlots,
   defaultSlotFor,
@@ -12,23 +14,19 @@ import {
 } from '../../utils/slots';
 
 export const DoctorBookingSheet = () => {
-  const {
-    isBookingModalOpen,
-    setIsBookingModalOpen,
-    selectedDoctorForBooking,
-    family,
-    selectedPatient,
-    setSelectedPatient,
-    confirmAppointment
-  } = useHealth();
+  const { isBookingModalOpen, setIsBookingModalOpen, selectedDoctorForBooking, showToast } = useUi();
+  const { user } = useAuth();
+  const { family, selectedPatient, setSelectedPatient } = usePatient();
 
   const [mode, setMode] = useState('video'); // 'video' | 'clinic'
   // User's date/time choice, remembered per doctor; defaults to the doctor's next available slot.
   const [slotChoice, setSlotChoice] = useState({ doctorId: null, date: null, time: null });
   const [showSlotPicker, setShowSlotPicker] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [isConfirmed, setIsConfirmed] = useState(false);
+  const [bookingError, setBookingError] = useState('');
   const [showPatientSelect, setShowPatientSelect] = useState(false);
+  // One key per booking attempt, so a double tap can't create two bookings.
+  const idempotencyKey = useRef(null);
 
   useBodyScrollLock(isBookingModalOpen && !!selectedDoctorForBooking);
 
@@ -40,38 +38,62 @@ export const DoctorBookingSheet = () => {
   const slotTime = chosen.time && slotsForDate.includes(chosen.time) ? chosen.time : null;
   const selectedSlot = slotTime ? formatSlot(chosen.date, slotTime) : null;
 
+  // Any change to the booking details starts a new attempt.
+  const resetAttempt = () => {
+    idempotencyKey.current = null;
+    setBookingError('');
+  };
   const chooseDate = (iso) => {
     if (!isValidBookingDate(iso)) return;
+    resetAttempt();
     setSlotChoice({ doctorId: doctor.id, date: iso, time: slotTime });
   };
-  const chooseTime = (time) => setSlotChoice({ doctorId: doctor.id, date: chosen.date, time });
+  const chooseTime = (time) => {
+    resetAttempt();
+    setSlotChoice({ doctorId: doctor.id, date: chosen.date, time });
+  };
   // Fall back to a mode this doctor actually offers.
   const effectiveMode = doctor.modes.includes(mode) ? mode : doctor.modes[0];
-  const platformFee = 0;
-  const totalAmount = doctor.fee + platformFee;
+  const totalAmount = doctor.fee;
 
-  const handleProceedPayment = () => {
+  const handleConfirmBooking = async () => {
     setIsProcessing(true);
-    setTimeout(() => {
+    setBookingError('');
+    idempotencyKey.current ??= newIdempotencyKey();
+    try {
+      await appointmentsApi.create({
+        doctorId: doctor.id,
+        memberId: selectedPatient.id,
+        date: chosen.date,
+        time: slotTime,
+        mode: effectiveMode,
+        idempotencyKey: idempotencyKey.current
+      });
+      idempotencyKey.current = null;
+      refreshUserData(user.id, 'appointments');
+      setIsBookingModalOpen(false);
+      showToast(`Appointment booked with ${doctor.name}`);
+    } catch (err) {
+      setBookingError(errorMessage(err, 'Could not book this appointment. Please try again.'));
+      if (err?.code === 'slot_taken') {
+        idempotencyKey.current = null;
+        setShowSlotPicker(true);
+      }
+    } finally {
       setIsProcessing(false);
-      setIsConfirmed(true);
-      setTimeout(() => {
-        confirmAppointment({
-          doctor,
-          patient: selectedPatient,
-          slotDate: selectedSlot,
-          mode: effectiveMode,
-          fee: totalAmount
-        });
-        setIsConfirmed(false);
-      }, 1000);
-    }, 1200);
+    }
   };
 
-  const close = () => setIsBookingModalOpen(false);
+  const close = () => {
+    resetAttempt();
+    setIsBookingModalOpen(false);
+  };
   const patientLabel = selectedPatient.relation === 'Self' ? 'You' : selectedPatient.name;
+  const patientDetails = [selectedPatient.age != null && `${selectedPatient.age} yrs`, selectedPatient.gender]
+    .filter(Boolean)
+    .join(' · ');
   const modes = [
-    { id: 'video', label: 'Video call', icon: 'videocam', note: 'Video link shared on WhatsApp & SMS' },
+    { id: 'video', label: 'Video call', icon: 'videocam', note: 'Video calls are not connected yet in this version' },
     { id: 'clinic', label: 'Clinic visit', icon: 'apartment', note: `Visit at ${doctor.hospital}` }
   ];
   const activeMode = modes.find((m) => m.id === effectiveMode);
@@ -128,7 +150,10 @@ export const DoctorBookingSheet = () => {
                     aria-checked={active}
                     disabled={!available}
                     title={available ? undefined : 'Not offered by this doctor'}
-                    onClick={() => setMode(m.id)}
+                    onClick={() => {
+                      resetAttempt();
+                      setMode(m.id);
+                    }}
                     className={`h-9 rounded-lg text-[13px] whitespace-nowrap flex items-center justify-center gap-1.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
                       active ? 'bg-surface-container-lowest text-primary font-semibold shadow-sm' : 'text-on-surface-variant font-medium'
                     }`}
@@ -213,10 +238,7 @@ export const DoctorBookingSheet = () => {
                 <span className="material-symbols-outlined text-[19px] text-outline shrink-0">person</span>
                 <p className="flex-1 min-w-0 text-[13px] text-on-surface truncate">
                   <span className="font-medium">{patientLabel}</span>
-                  <span className="text-on-surface-variant">
-                    {' '}
-                    · {selectedPatient.age} yrs · {selectedPatient.gender}
-                  </span>
+                  {patientDetails && <span className="text-on-surface-variant"> · {patientDetails}</span>}
                 </p>
                 <button
                   type="button"
@@ -237,6 +259,7 @@ export const DoctorBookingSheet = () => {
                         key={member.id}
                         type="button"
                         onClick={() => {
+                          resetAttempt();
                           setSelectedPatient(member);
                           setShowPatientSelect(false);
                         }}
@@ -245,7 +268,8 @@ export const DoctorBookingSheet = () => {
                         }`}
                       >
                         <span className="truncate">
-                          {member.relation === 'Self' ? 'You' : member.name} · {member.age} yrs
+                          {member.relation === 'Self' ? 'You' : member.name}
+                          {member.age != null && ` · ${member.age} yrs`}
                         </span>
                         {active && <span className="material-symbols-outlined text-[16px]">check</span>}
                       </button>
@@ -262,18 +286,18 @@ export const DoctorBookingSheet = () => {
               <span className="text-on-surface-variant">Consultation fee</span>
               <span className="text-on-surface font-medium">₹{doctor.fee}</span>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-on-surface-variant">Platform fee</span>
-              <span className="text-primary font-medium">
-                <span className="line-through text-outline text-[12px] mr-1">₹49</span>Free
-              </span>
-            </div>
           </div>
 
-          <p className="text-[12px] text-on-surface-variant flex items-center gap-1.5 px-0.5">
-            <span className="material-symbols-outlined text-[15px] text-primary shrink-0">verified</span>
-            Free cancellation up to 2 hours before your slot
+          <p className="text-[12px] text-on-surface-variant flex items-start gap-1.5 px-0.5">
+            <span className="material-symbols-outlined text-[15px] text-outline shrink-0">info</span>
+            Test mode: no payment is taken. Cancelling and rescheduling will be available in a later update.
           </p>
+
+          {bookingError && (
+            <p role="alert" className="text-[13px] text-error font-medium px-0.5">
+              {bookingError}
+            </p>
+          )}
         </div>
 
         {/* Pay bar */}
@@ -284,8 +308,8 @@ export const DoctorBookingSheet = () => {
           </div>
           <button
             type="button"
-            disabled={!selectedSlot || isProcessing || isConfirmed}
-            onClick={handleProceedPayment}
+            disabled={!selectedSlot || isProcessing}
+            onClick={handleConfirmBooking}
             className={`flex-1 h-12 rounded-xl text-[15px] font-semibold whitespace-nowrap flex items-center justify-center gap-2 transition-colors ${
               selectedSlot
                 ? 'bg-primary text-on-primary hover:bg-[#005a54] disabled:opacity-90'
@@ -297,13 +321,8 @@ export const DoctorBookingSheet = () => {
                 <span className="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
                 Booking slot...
               </>
-            ) : isConfirmed ? (
-              <>
-                <span className="material-symbols-outlined text-[18px]">check</span>
-                Booked!
-              </>
             ) : selectedSlot ? (
-              <>Pay ₹{totalAmount}</>
+              <>Confirm booking</>
             ) : (
               <>Choose a time</>
             )}

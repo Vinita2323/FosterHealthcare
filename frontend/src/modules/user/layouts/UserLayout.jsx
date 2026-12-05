@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
-import { useHealth } from '../context/HealthContext';
+import { useUi } from '../context/contexts';
 import { USER_PATHS, getPageMeta } from '../paths';
 import { BrandLogo } from '../../../components/common/BrandLogo';
 import { Header } from '../components/layout/Header';
@@ -55,18 +55,23 @@ export const UserLayout = () => {
 };
 
 const Toast = () => {
-  const { toast } = useHealth();
+  const { toast } = useUi();
+  const isError = toast.type === 'error';
   return (
     <div
-      role="status"
-      aria-live="polite"
+      role={isError ? 'alert' : 'status'}
+      aria-live={isError ? 'assertive' : 'polite'}
       className={`fixed top-20 lg:top-24 inset-x-4 z-[60] pointer-events-none transition-all duration-300 flex justify-center ${
         toast.visible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-4'
       }`}
     >
       <div className="bg-on-surface text-surface text-xs sm:text-sm px-4 py-2.5 rounded-full shadow-2xl flex items-center gap-2 border border-surface-container">
-        <span className="material-symbols-outlined text-primary-fixed text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>
-          check_circle
+        <span
+          className={`material-symbols-outlined text-[18px] ${isError ? 'text-[#ffb4ab]' : 'text-primary-fixed'}`}
+          style={{ fontVariationSettings: "'FILL' 1" }}
+          aria-hidden="true"
+        >
+          {isError ? 'error' : toast.type === 'info' ? 'info' : 'check_circle'}
         </span>
         <span className="font-medium text-white">{toast.message}</span>
       </div>
@@ -94,7 +99,7 @@ const FOOTER_COLUMNS = [
 ];
 
 const SiteFooter = () => {
-  const { setIsSosModalOpen } = useHealth();
+  const { setIsSosModalOpen } = useUi();
 
   return (
     <footer className="hidden lg:block mt-16 bg-inverse-surface text-inverse-on-surface">
@@ -102,19 +107,12 @@ const SiteFooter = () => {
         <div className="col-span-2 flex flex-col gap-4 max-w-sm">
           <BrandLogo dark to={USER_PATHS.home} />
           <p className="text-sm text-white/70 leading-relaxed">
-            Consult verified doctors, order genuine medicines and book NABL-certified lab tests —
-            all from one place.
+            Find doctors, medicines and lab tests in one place. This is a prototype: providers and products
+            shown are sample data.
           </p>
-          <div className="flex items-center gap-4 text-xs text-white/60">
-            <span className="flex items-center gap-1">
-              <span className="material-symbols-outlined text-[16px] text-primary-fixed-dim">verified_user</span>
-              ABHA Integrated
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="material-symbols-outlined text-[16px] text-primary-fixed-dim">lock</span>
-              256-bit Encrypted
-            </span>
-          </div>
+          <p className="text-xs text-white/60">
+            In a medical emergency, call <a href="tel:112" className="font-semibold text-white underline">112</a>.
+          </p>
         </div>
 
         {FOOTER_COLUMNS.map((col) => (
@@ -140,7 +138,7 @@ const SiteFooter = () => {
       <div className="border-t border-white/10">
         <div className="max-w-7xl mx-auto px-10 py-5 flex items-center justify-between text-xs text-white/50">
           <span>© {CURRENT_YEAR} CuraHealth. All rights reserved.</span>
-          <span>24×7 Helpline: 1800-123-4567</span>
+          <span>Prototype — not for real medical use</span>
         </div>
       </div>
     </footer>

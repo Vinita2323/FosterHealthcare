@@ -1,10 +1,10 @@
 import React, { useState, useRef } from 'react';
-import { useHealth } from '../context/HealthContext';
-import {
-  labFeaturedPackage,
-  individualLabTests,
-  labCategories
-} from '../data/mockData';
+import { useAuth, usePatient, useUi } from '../context/contexts';
+import { refreshUserData, useAddresses, useLabCatalogue } from '../hooks/queries';
+import { labsApi, newIdempotencyKey, errorMessage } from '../services/api';
+import { ErrorState, LoadingState } from '../components/feedback/StatusViews';
+import { SampleDataNotice } from '../components/common/SampleDataNotice';
+import { AddressField } from '../components/common/AddressField';
 
 /** "Tomorrow, 07:00 AM - 08:00 AM" -> "Tomorrow, 7:00 – 8:00 AM" */
 const shortSlot = (slot) =>
@@ -15,34 +15,49 @@ const shortSlot = (slot) =>
 
 const inr = (value) => `₹${value.toLocaleString('en-IN')}`;
 
+/** Loads the lab catalogue, then shows the page. */
 export const LabTestsPage = () => {
-  const {
-    user,
-    family,
-    selectedPatient,
-    setSelectedPatient,
-    confirmLabBooking,
-    setIsPrescriptionModalOpen,
-    showToast
-  } = useHealth();
+  const { data, error, isLoading, reload } = useLabCatalogue();
+  if (error && !data) {
+    return (
+      <div className="px-4 pt-4 pb-28 lg:px-0 lg:pt-8 lg:pb-0">
+        <ErrorState error={error} onRetry={reload} title="Couldn't load lab tests" />
+      </div>
+    );
+  }
+  if (isLoading || !data) return <LoadingState label="Loading lab tests…" />;
+  return <LabTestsContent catalogue={data} />;
+};
+
+const LabTestsContent = ({ catalogue }) => {
+  const { setIsPrescriptionModalOpen, showToast } = useUi();
+  const { user } = useAuth();
+  const { profile, family, selectedPatient, setSelectedPatient } = usePatient();
+  const { data: savedAddresses = [] } = useAddresses();
+  const { package: labFeaturedPackage, tests: individualLabTests, categories: labCategories } = catalogue;
 
   const [selectedCategory, setSelectedCategory] = useState('full_body');
   const [collectionMode, setCollectionMode] = useState('home'); // 'home' | 'lab'
   const [preferredSlot, setPreferredSlot] = useState('Tomorrow, 07:00 AM - 08:00 AM');
   const [showPatientMenu, setShowPatientMenu] = useState(false);
-  const [selectedAddress, setSelectedAddress] = useState(user.address);
+  const [selectedAddress, setSelectedAddress] = useState(profile.address || '');
   const [bookingInProgress, setBookingInProgress] = useState(false);
+  const [bookingError, setBookingError] = useState('');
   const [selectedTests, setSelectedTests] = useState({});
   const [showAllIncluded, setShowAllIncluded] = useState(false);
 
   const logisticsCardRef = useRef(null);
+  // One key per booking attempt, so a double tap can't create two bookings.
+  const idempotencyKey = useRef(null);
+  const resetAttempt = () => {
+    idempotencyKey.current = null;
+    setBookingError('');
+  };
 
   const toggleTest = (test) => {
-    setSelectedTests(prev => {
-      const next = !prev[test.id];
-      showToast(next ? `Added ${test.name}` : `Removed ${test.name}`);
-      return { ...prev, [test.id]: next };
-    });
+    const next = !selectedTests[test.id];
+    setSelectedTests((prev) => ({ ...prev, [test.id]: next }));
+    showToast(next ? `Added ${test.name}` : `Removed ${test.name}`);
   };
 
   const scrollToCheckout = () => {
@@ -51,19 +66,31 @@ export const LabTestsPage = () => {
     }
   };
 
-  const handleBookPackage = () => {
+  const handleBookPackage = async () => {
+    if (collectionMode === 'home' && !selectedAddress) {
+      setBookingError('Add the address where the sample should be collected.');
+      return;
+    }
     setBookingInProgress(true);
-    setTimeout(() => {
-      setBookingInProgress(false);
-      confirmLabBooking({
-        testTitle: labFeaturedPackage.title,
-        patient: selectedPatient,
+    setBookingError('');
+    idempotencyKey.current ??= newIdempotencyKey();
+    try {
+      const booking = await labsApi.createBooking({
+        packageId: labFeaturedPackage.id,
+        memberId: selectedPatient.id,
         dateSlot: preferredSlot,
-        mode: collectionMode === 'home' ? 'Home Sample (Free)' : 'Walk-in to Lab',
-        address: selectedAddress,
-        price: labFeaturedPackage.price
+        mode: collectionMode,
+        address: collectionMode === 'home' ? selectedAddress : null,
+        idempotencyKey: idempotencyKey.current
       });
-    }, 1200);
+      idempotencyKey.current = null;
+      refreshUserData(user.id, 'labBookings');
+      showToast(`Lab test booked for ${booking.patient.relation === 'Self' ? 'you' : booking.patient.name}`);
+    } catch (err) {
+      setBookingError(errorMessage(err, 'Could not book this test. Please try again.'));
+    } finally {
+      setBookingInProgress(false);
+    }
   };
 
   const pkg = labFeaturedPackage;
@@ -76,8 +103,12 @@ export const LabTestsPage = () => {
       {/* Desktop heading (mobile header already identifies the page) */}
       <div className="hidden lg:block mb-6">
         <h1 className="text-[34px] leading-tight font-bold text-on-surface">Lab Tests</h1>
-        <p className="text-[15px] text-on-surface-variant mt-1">Book NABL-certified tests with free home sample collection</p>
+        <p className="text-[15px] text-on-surface-variant mt-1">Book tests with home sample collection or a lab visit</p>
       </div>
+
+      <SampleDataNotice className="mb-3">
+        These tests, prices and labs are sample data for demonstration. Bookings are not sent to any lab.
+      </SampleDataNotice>
 
       {/* Search + trust line */}
       <div className="flex items-center h-12 lg:h-14 bg-surface-container-lowest rounded-xl border border-[#dce4e8] pl-3.5 pr-1.5 focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/10 transition-all">
@@ -239,7 +270,10 @@ export const LabTestsPage = () => {
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    onClick={() => setCollectionMode(opt.id)}
+                    onClick={() => {
+                      resetAttempt();
+                      setCollectionMode(opt.id);
+                    }}
                     className={`h-8 rounded-lg text-[13px] whitespace-nowrap flex items-center justify-center gap-1.5 transition-all ${
                       active ? 'bg-surface-container-lowest text-primary font-semibold shadow-sm' : 'text-on-surface-variant font-medium'
                     }`}
@@ -253,25 +287,19 @@ export const LabTestsPage = () => {
 
             {/* Details list */}
             <div className="mt-1 divide-y divide-surface-container">
-              <div className="flex items-center gap-2.5 py-2.5">
-                <span className="material-symbols-outlined text-[19px] text-outline shrink-0" title={collectionMode === 'home' ? 'Pickup address' : 'Your address'}>location_on</span>
-                <p className="flex-1 min-w-0 text-[13px] font-medium text-on-surface truncate" title={selectedAddress}>
-                  {selectedAddress}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextAddr = selectedAddress.includes('Bellandur')
-                      ? 'Villa 14, Palm Meadows, Whitefield, Bengaluru • 560066'
-                      : 'Flat 402, Green Glen Layout, Bellandur, Bengaluru • 560103';
-                    setSelectedAddress(nextAddr);
-                    showToast('Collection address updated');
-                  }}
-                  className="text-[13px] font-semibold text-primary hover:underline shrink-0"
-                >
-                  Change
-                </button>
-              </div>
+              {collectionMode === 'home' && (
+                <div className="py-2.5">
+                  <AddressField
+                    label="Sample collection address"
+                    value={selectedAddress}
+                    saved={savedAddresses}
+                    onChange={(value) => {
+                      resetAttempt();
+                      setSelectedAddress(value);
+                    }}
+                  />
+                </div>
+              )}
 
               <div className="flex items-center gap-2.5 py-2.5">
                 <span className="material-symbols-outlined text-[19px] text-outline shrink-0" title="Time slot">schedule</span>
@@ -279,10 +307,10 @@ export const LabTestsPage = () => {
                 <button
                   type="button"
                   onClick={() => {
+                    resetAttempt();
                     setPreferredSlot((prev) =>
                       prev.includes('07:00') ? 'Tomorrow, 08:30 AM - 09:30 AM' : 'Tomorrow, 07:00 AM - 08:00 AM'
                     );
-                    showToast('Slot updated for optimal fasting');
                   }}
                   className="text-[13px] font-semibold text-primary hover:underline shrink-0"
                 >
@@ -311,9 +339,9 @@ export const LabTestsPage = () => {
                         key={mem.id}
                         type="button"
                         onClick={() => {
+                          resetAttempt();
                           setSelectedPatient(mem);
                           setShowPatientMenu(false);
-                          showToast(`Patient: ${mem.name}`);
                         }}
                         className={`px-3 py-2 rounded-lg text-left text-[13px] flex items-center justify-between ${
                           selectedPatient.id === mem.id
@@ -322,7 +350,8 @@ export const LabTestsPage = () => {
                         }`}
                       >
                         <span className="truncate">
-                          {mem.name} · {mem.age}y
+                          {mem.relation === 'Self' ? `${user.name} (You)` : mem.name}
+                          {mem.age != null && ` · ${mem.age}y`}
                         </span>
                         {selectedPatient.id === mem.id && <span className="material-symbols-outlined text-[16px]">check</span>}
                       </button>
@@ -345,12 +374,16 @@ export const LabTestsPage = () => {
                   Confirming...
                 </>
               ) : (
-                <>Pay {inr(pkg.price)}</>
+                <>Confirm booking · {inr(pkg.price)}</>
               )}
             </button>
-            <p className="text-[11px] text-center text-on-surface-variant mt-2 flex items-center justify-center gap-1">
-              <span className="material-symbols-outlined text-[13px]">lock</span>
-              Reports are private and confidential
+            {bookingError && (
+              <p role="alert" className="text-[13px] text-error font-medium mt-2">
+                {bookingError}
+              </p>
+            )}
+            <p className="text-[11px] text-center text-on-surface-variant mt-2">
+              Test mode: no payment is taken and the booking is not sent to a lab.
             </p>
           </section>
         </div>

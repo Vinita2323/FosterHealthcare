@@ -1,11 +1,13 @@
 import React from 'react';
 import { NavLink } from 'react-router';
-import { useHealth } from '../../context/HealthContext';
+import { useCart } from '../../context/contexts';
+import { useAppointments } from '../../hooks/queries';
 import { USER_PATHS } from '../../paths';
 
 /** Mobile / tablet bottom tab bar. Each tab is a real link to its page. */
 export const BottomNav = () => {
-  const { cartCount, appointments } = useHealth();
+  const { cartCount } = useCart();
+  const { data: appointments = [] } = useAppointments();
 
   const navItems = [
     { to: USER_PATHS.home, label: 'Home', icon: 'home', end: true },

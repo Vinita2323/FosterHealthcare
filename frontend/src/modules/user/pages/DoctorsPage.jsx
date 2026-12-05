@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { useHealth } from '../context/HealthContext';
-import { doctorSpecialties, doctorsData } from '../data/mockData';
+import { useUi } from '../context/contexts';
+import { useDoctors, useSpecialties } from '../hooks/queries';
+import { ErrorState, LoadingState } from '../components/feedback/StatusViews';
+import { SampleDataNotice } from '../components/common/SampleDataNotice';
 
 const SORTS = {
   rating: { label: 'Top rated', fn: (a, b) => b.rating - a.rating },
@@ -28,7 +30,11 @@ const chipClass = (active) =>
   }`;
 
 export const DoctorsPage = () => {
-  const { openDoctorBooking, showToast } = useHealth();
+  const { openDoctorBooking, showToast } = useUi();
+  const doctorsQuery = useDoctors();
+  const specialtiesQuery = useSpecialties();
+  const doctorsData = doctorsQuery.data;
+  const doctorSpecialties = specialtiesQuery.data ?? [{ id: 'all', label: 'All', icon: 'medical_services' }];
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState('');
   const [availability, setAvailability] = useState(null); // 'today' | 'video' | 'clinic' | null
@@ -56,7 +62,7 @@ export const DoctorsPage = () => {
   const doctors = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const avail = AVAILABILITY.find((a) => a.id === availability);
-    return doctorsData
+    return (doctorsData ?? [])
       .filter((d) => specialty === 'all' || d.specialtyId === specialty)
       .filter((d) => !avail || avail.test(d))
       .filter(
@@ -65,7 +71,7 @@ export const DoctorsPage = () => {
           [d.name, d.specialty, d.hospital, d.qualifications, ...d.languages].some((f) => f.toLowerCase().includes(q))
       )
       .sort(SORTS[sortBy].fn);
-  }, [specialty, availability, searchQuery, sortBy]);
+  }, [doctorsData, specialty, availability, searchQuery, sortBy]);
 
   const hasFilters = specialty !== 'all' || availability || searchQuery.trim();
   const resetFilters = () => {
@@ -79,8 +85,12 @@ export const DoctorsPage = () => {
       {/* Desktop heading (mobile header already shows "Find Doctors") */}
       <div className="hidden lg:block mb-6">
         <h1 className="text-[34px] leading-tight font-bold text-on-surface">Find Doctors</h1>
-        <p className="text-[15px] text-on-surface-variant mt-1">Verified specialists for video or in-clinic consultations</p>
+        <p className="text-[15px] text-on-surface-variant mt-1">Specialists for video or in-clinic consultations</p>
       </div>
+
+      <SampleDataNotice className="mb-3">
+        These doctors are sample data for demonstration — not real practitioners. Bookings are not sent to anyone.
+      </SampleDataNotice>
 
       {/* Search */}
       <div className="flex items-center h-12 lg:h-14 bg-surface-container-lowest rounded-xl border border-[#dce4e8] px-3.5 focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/10 transition-all">
@@ -171,7 +181,11 @@ export const DoctorsPage = () => {
       </div>
 
       {/* Doctor list */}
-      {doctors.length === 0 ? (
+      {doctorsQuery.error && !doctorsData ? (
+        <ErrorState error={doctorsQuery.error} onRetry={doctorsQuery.reload} title="Couldn't load doctors" />
+      ) : doctorsQuery.isLoading ? (
+        <LoadingState label="Loading doctors…" />
+      ) : doctors.length === 0 ? (
         <div className="py-10 px-6 text-center bg-surface-container-lowest rounded-2xl border border-surface-container">
           <span className="material-symbols-outlined text-[32px] text-outline">person_search</span>
           <p className="text-[15px] font-semibold text-on-surface mt-1">No doctors match these filters</p>
@@ -189,7 +203,7 @@ export const DoctorsPage = () => {
                 <div className="flex gap-3">
                   <div className="relative shrink-0">
                     <img className="w-14 h-14 rounded-xl object-cover bg-surface-container" src={doc.avatar} alt="" />
-                    {doc.verified && (
+                    {doc.verified && !doc.isSampleData && (
                       <span
                         title="Verified doctor"
                         className="material-symbols-outlined absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-primary text-on-primary flex items-center justify-center text-[12px] ring-2 ring-surface-container-lowest"

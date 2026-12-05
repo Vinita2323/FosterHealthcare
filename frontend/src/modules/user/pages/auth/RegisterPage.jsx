@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { USER_PATHS } from '../../paths';
-import { useHealth } from '../../context/HealthContext';
-import { authService, normalizePhone } from '../../services/authService';
-import { FormField, SubmitButton, FormAlert } from '../../components/auth/FormField';
+import { authApi, errorMessage } from '../../services/api';
+import { CONSENTS, CONSENT_TYPES, DATA_NOTICE, GENDERS, LANGUAGES } from '../../constants/config';
+import { isValidDob } from '../../utils/age';
+import { toChallenge } from '../../utils/otp';
+import { CheckField, FormField, SelectField, SubmitButton, FormAlert } from '../../components/auth/FormField';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -12,6 +14,11 @@ const passwordChecks = (password) => [
   { label: 'A letter', ok: /[A-Za-z]/.test(password) },
   { label: 'A number', ok: /\d/.test(password) }
 ];
+
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const validate = (form) => {
   const errors = {};
@@ -23,32 +30,36 @@ const validate = (form) => {
   if (!phone) errors.phone = 'Enter your mobile number.';
   else if (!/^[6-9]\d{9}$/.test(phone)) errors.phone = 'Enter a valid 10-digit Indian mobile number.';
 
-  if (!form.email.trim()) errors.email = 'Enter your email address.';
-  else if (!EMAIL_RE.test(form.email.trim())) errors.email = 'Enter a valid email address.';
+  if (!form.dob) errors.dob = 'Enter your date of birth.';
+  else if (!isValidDob(form.dob)) errors.dob = 'Enter a valid date of birth.';
 
-  if (!form.password) errors.password = 'Create a password.';
-  else if (!passwordChecks(form.password).every((c) => c.ok))
-    errors.password = 'Use at least 8 characters with a letter and a number.';
+  if (form.email.trim() && !EMAIL_RE.test(form.email.trim())) errors.email = 'Enter a valid email address.';
 
-  if (!form.confirmPassword) errors.confirmPassword = 'Re-enter your password.';
-  else if (form.confirmPassword !== form.password) errors.confirmPassword = 'Passwords do not match.';
+  if (form.password) {
+    if (!passwordChecks(form.password).every((c) => c.ok)) errors.password = 'Use at least 8 characters with a letter and a number.';
+    if (form.confirmPassword !== form.password) errors.confirmPassword = 'Passwords do not match.';
+  }
 
-  if (!form.acceptTerms) errors.acceptTerms = 'Please accept the Terms and Privacy Policy to continue.';
+  if (!form.terms) errors.terms = 'Please accept the Terms and Privacy Policy to continue.';
+  if (!form.healthData) errors.healthData = 'We need your agreement to store health information to set up your account.';
   return errors;
 };
 
 export const RegisterPage = () => {
-  const { startSession } = useHealth();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = location.state?.from?.pathname || USER_PATHS.home;
   const [form, setForm] = useState({
     name: '',
     phone: '',
+    dob: '',
+    gender: '',
     email: '',
+    language: 'English',
     password: '',
     confirmPassword: '',
-    acceptTerms: false
+    terms: false,
+    healthData: false,
+    notifications: false
   });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
@@ -70,138 +81,113 @@ export const RegisterPage = () => {
     }
 
     setLoading(true);
+    const phone = form.phone.replace(/\D/g, '');
     try {
-      const session = await authService.register({
+      const challenge = toChallenge(await authApi.requestOtp({ phone, purpose: 'register' }));
+      const payload = {
         name: form.name,
-        email: form.email,
-        phone: normalizePhone(form.phone),
-        password: form.password
-      });
-      startSession(session, { isNewAccount: true });
-      navigate(from, { replace: true });
+        phone,
+        dob: form.dob,
+        gender: form.gender || null,
+        email: form.email.trim() || null,
+        language: form.language,
+        password: form.password || null,
+        consents: {
+          [CONSENT_TYPES.TERMS]: form.terms,
+          [CONSENT_TYPES.HEALTH_DATA]: form.healthData,
+          [CONSENT_TYPES.NOTIFICATIONS]: form.notifications
+        }
+      };
+      navigate(USER_PATHS.verifyOtp, { state: { purpose: 'register', phone, challenge, payload, from: location.state?.from } });
     } catch (err) {
-      if (err.field) setErrors({ [err.field]: err.message });
-      else setFormError(err.message || 'Could not create your account. Please try again.');
+      if (err?.field) setErrors({ [err.field]: err.message });
+      else setFormError(errorMessage(err, 'Could not send the code. Please try again.'));
       setLoading(false);
     }
   };
 
   const checks = passwordChecks(form.password);
+  const consentText = (type) => CONSENTS.find((c) => c.type === type);
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
       <div className="mb-2">
         <h1 className="text-2xl lg:text-[28px] leading-tight font-bold tracking-tight text-on-surface">Create your account</h1>
-        <p className="text-[15px] text-on-surface-variant mt-1.5">Book doctors, order medicines and track lab reports in one place.</p>
+        <p className="text-[15px] text-on-surface-variant mt-1.5">We&apos;ll verify your mobile number with a one-time code.</p>
       </div>
 
       <FormAlert message={formError} />
 
+      <FormField id="name" label="Full name" icon="badge" value={form.name} onChange={setField('name')} error={errors.name} autoComplete="name" placeholder="Enter your full name" maxLength={60} autoFocus />
+
       <FormField
-        id="name"
-        label="Full name"
-        icon="badge"
-        value={form.name}
-        onChange={setField('name')}
-        error={errors.name}
-        autoComplete="name"
-        placeholder="Enter your full name"
-        maxLength={60}
-        autoFocus
+        id="phone"
+        label="Mobile number"
+        icon="call"
+        type="tel"
+        prefix="+91"
+        value={form.phone}
+        onChange={(v) => setField('phone')(v.replace(/[^\d ]/g, ''))}
+        error={errors.phone}
+        autoComplete="tel-national"
+        inputMode="numeric"
+        placeholder="98765 43210"
+        maxLength={11}
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <FormField
-          id="phone"
-          label="Mobile number"
-          icon="call"
-          type="tel"
-          prefix="+91"
-          value={form.phone}
-          onChange={(v) => setField('phone')(v.replace(/[^\d ]/g, ''))}
-          error={errors.phone}
-          autoComplete="tel-national"
-          inputMode="numeric"
-          placeholder="98765 43210"
-          maxLength={11}
-        />
-        <FormField
-          id="email"
-          label="Email"
-          icon="mail"
-          type="email"
-          value={form.email}
-          onChange={setField('email')}
-          error={errors.email}
-          autoComplete="email"
-          inputMode="email"
-          placeholder="you@example.com"
-        />
+        <FormField id="dob" label="Date of birth" icon="cake" type="date" value={form.dob} onChange={setField('dob')} error={errors.dob} autoComplete="bday" max={todayIso()} />
+        <SelectField id="gender" label="Gender (optional)" icon="wc" value={form.gender} onChange={setField('gender')} options={GENDERS} placeholder="Prefer not to say" />
       </div>
 
-      <div className="flex flex-col gap-2">
-        <FormField
-          id="password"
-          label="Password"
-          icon="lock"
-          type="password"
-          value={form.password}
-          onChange={setField('password')}
-          error={errors.password}
-          autoComplete="new-password"
-          placeholder="Create a password"
-        />
-        <ul className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Password requirements">
-          {checks.map((c) => (
-            <li
-              key={c.label}
-              className={`flex items-center gap-1 text-xs font-medium ${c.ok ? 'text-primary' : 'text-on-surface-variant'}`}
-            >
-              <span className="material-symbols-outlined text-[14px]">{c.ok ? 'check_circle' : 'radio_button_unchecked'}</span>
-              {c.label}
-            </li>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <FormField id="email" label="Email (optional)" icon="mail" type="email" value={form.email} onChange={setField('email')} error={errors.email} autoComplete="email" inputMode="email" placeholder="you@example.com" />
+        <SelectField id="language" label="Preferred language" icon="translate" value={form.language} onChange={setField('language')} options={LANGUAGES} placeholder="English" />
+      </div>
+
+      <details className="rounded-xl border border-surface-container px-3 py-2.5">
+        <summary className="text-[13px] font-semibold text-on-surface-variant cursor-pointer">Set a password (optional)</summary>
+        <div className="flex flex-col gap-3 mt-3">
+          <p className="text-xs text-on-surface-variant">You can always log in with a code sent to your mobile. A password is an extra option.</p>
+          <FormField id="password" label="Password" icon="lock" type="password" value={form.password} onChange={setField('password')} error={errors.password} autoComplete="new-password" placeholder="Create a password" />
+          <ul className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Password requirements">
+            {checks.map((c) => (
+              <li key={c.label} className={`flex items-center gap-1 text-xs font-medium ${c.ok ? 'text-primary' : 'text-on-surface-variant'}`}>
+                <span className="material-symbols-outlined text-[14px]">{c.ok ? 'check_circle' : 'radio_button_unchecked'}</span>
+                {c.label}
+              </li>
+            ))}
+          </ul>
+          <FormField id="confirmPassword" label="Confirm password" icon="lock_reset" type="password" value={form.confirmPassword} onChange={setField('confirmPassword')} error={errors.confirmPassword} autoComplete="new-password" placeholder="Re-enter your password" />
+        </div>
+      </details>
+
+      <section aria-label="What we collect and why" className="rounded-xl bg-surface-container-low p-3">
+        <h2 className="text-[13px] font-bold text-on-surface mb-1.5 flex items-center gap-1.5">
+          <span className="material-symbols-outlined text-[16px] text-primary">privacy_tip</span>
+          Your information
+        </h2>
+        <ul className="text-xs text-on-surface-variant flex flex-col gap-1 list-disc pl-4">
+          {DATA_NOTICE.map((line) => (
+            <li key={line}>{line}</li>
           ))}
         </ul>
+      </section>
+
+      <div className="flex flex-col gap-3">
+        <CheckField id="terms" checked={form.terms} onChange={setField('terms')} error={errors.terms}>
+          {consentText('terms').text} <span className="text-error">*</span>
+        </CheckField>
+        <CheckField id="healthData" checked={form.healthData} onChange={setField('healthData')} error={errors.healthData}>
+          {consentText('healthData').text} <span className="text-error">*</span>
+        </CheckField>
+        <CheckField id="notifications" checked={form.notifications} onChange={setField('notifications')}>
+          {consentText('notifications').text} <span className="text-xs">(optional)</span>
+        </CheckField>
       </div>
 
-      <FormField
-        id="confirmPassword"
-        label="Confirm password"
-        icon="lock_reset"
-        type="password"
-        value={form.confirmPassword}
-        onChange={setField('confirmPassword')}
-        error={errors.confirmPassword}
-        autoComplete="new-password"
-        placeholder="Re-enter your password"
-      />
-
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="acceptTerms" className="flex items-start gap-2.5 cursor-pointer">
-          <input
-            id="acceptTerms"
-            type="checkbox"
-            checked={form.acceptTerms}
-            onChange={(e) => setField('acceptTerms')(e.target.checked)}
-            aria-invalid={!!errors.acceptTerms}
-            className="mt-0.5 w-4 h-4 accent-[#006861] shrink-0"
-          />
-          <span className="text-sm text-on-surface-variant">
-            I agree to the <span className="font-semibold text-primary">Terms of Service</span> and{' '}
-            <span className="font-semibold text-primary">Privacy Policy</span>, and consent to my health data being stored
-            securely.
-          </span>
-        </label>
-        {errors.acceptTerms && (
-          <p className="text-xs font-medium text-error flex items-center gap-1">
-            <span className="material-symbols-outlined text-[14px]">error</span>
-            {errors.acceptTerms}
-          </p>
-        )}
-      </div>
-
-      <SubmitButton loading={loading} loadingText="Creating account...">
-        Create Account
+      <SubmitButton loading={loading} loadingText="Sending code...">
+        Continue
       </SubmitButton>
 
       <p className="text-sm text-center text-on-surface-variant pt-2">

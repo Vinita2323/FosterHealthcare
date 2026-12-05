@@ -1,15 +1,28 @@
 import React from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useHealth } from '../context/HealthContext';
+import { useCart, useUi } from '../context/contexts';
+import { useOrder } from '../hooks/queries';
 import { USER_PATHS } from '../paths';
-import { formatOrderDateTime, inr, orderItemCount, orderStatusClass } from '../utils/orders';
+import { formatOrderDateTime, inr, isOrderActive, orderItemCount, orderStatusClass, orderStatusLabel } from '../utils/orders';
+import { ErrorState, LoadingState } from '../components/feedback/StatusViews';
 
 /** /user/orders/:orderId — the products in one order, bill and delivery details. */
 export const OrderDetailPage = () => {
   const { orderId } = useParams();
-  const { orders, reorder } = useHealth();
+  const { addItems } = useCart();
+  const { showToast } = useUi();
   const navigate = useNavigate();
-  const order = orders.find((o) => o.id === orderId);
+  const { data: order, error, isLoading, reload } = useOrder(orderId);
+
+  if (isLoading) return <LoadingState label="Loading order…" />;
+
+  if (error && error.status !== 404) {
+    return (
+      <div className="px-4 pt-4 pb-28 lg:px-0 lg:pt-8 lg:pb-0">
+        <ErrorState error={error} onRetry={reload} title="Couldn't load this order" />
+      </div>
+    );
+  }
 
   if (!order) {
     return (
@@ -29,7 +42,7 @@ export const OrderDetailPage = () => {
 
   const count = orderItemCount(order);
   const mrpTotal = order.items.reduce((sum, i) => sum + i.mrp * i.qty, 0);
-  const isActive = order.status !== 'Delivered' && order.status !== 'Cancelled';
+  const isActive = isOrderActive(order);
 
   return (
     <div className="flex flex-col w-full px-4 pt-4 pb-28 lg:px-0 lg:pt-8 lg:pb-0 lg:max-w-3xl">
@@ -54,7 +67,7 @@ export const OrderDetailPage = () => {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <span className={`px-2 py-0.5 rounded-md text-[12px] font-semibold ${orderStatusClass(order.status)}`}>
-              {order.status}
+              {orderStatusLabel(order.status)}
             </span>
             <span className="text-[12px] text-on-surface-variant">
               {count} {count === 1 ? 'item' : 'items'} · {inr(order.total)}
@@ -102,14 +115,13 @@ export const OrderDetailPage = () => {
               <span className="text-primary font-medium">−{inr(order.savings)}</span>
             </div>
           )}
-          <div className="flex justify-between">
-            <span className="text-on-surface-variant">Delivery</span>
-            <span className="text-primary font-medium">Free</span>
-          </div>
           <div className="flex justify-between pt-2 mt-1 border-t border-surface-container text-[14px] font-bold text-on-surface">
-            <span>Total paid</span>
+            <span>Order total</span>
             <span>{inr(order.total)}</span>
           </div>
+          <p className="text-[12px] text-on-surface-variant">
+            {order.paymentStatus ? 'Payment recorded.' : 'Not paid — test mode, no payment was taken.'}
+          </p>
         </div>
       </section>
 
@@ -127,7 +139,13 @@ export const OrderDetailPage = () => {
         <button
           type="button"
           onClick={() => {
-            reorder(order);
+            const added = addItems(order.items);
+            showToast(
+              added > 0
+                ? `Added ${added} ${added === 1 ? 'item' : 'items'} from ${order.id} to your cart`
+                : 'These items are no longer available',
+              added > 0 ? 'success' : 'info'
+            );
             navigate(USER_PATHS.pharmacy);
           }}
           className="h-11 rounded-xl bg-primary text-on-primary text-sm font-semibold flex items-center justify-center gap-1.5 hover:bg-[#005a54] transition-colors"

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { useHealth } from '../context/HealthContext';
-import { pharmacyProducts } from '../data/mockData';
+import { useCart, useUi } from '../context/contexts';
+import { useProducts } from '../hooks/queries';
+import { ErrorState, LoadingState } from '../components/feedback/StatusViews';
+import { SampleDataNotice } from '../components/common/SampleDataNotice';
 
 const formatPrice = (value) =>
   `₹${value.toLocaleString('en-IN', {
@@ -9,15 +11,10 @@ const formatPrice = (value) =>
   })}`;
 
 export const PharmacyPage = () => {
-  const {
-    cart,
-    cartCount,
-    cartTotal,
-    updateCartQuantity,
-    setIsPrescriptionModalOpen,
-    setIsCartDrawerOpen,
-    showToast
-  } = useHealth();
+  const { cart, cartCount, cartTotal, updateCartQuantity } = useCart();
+  const { setIsPrescriptionModalOpen, setIsCartDrawerOpen, showToast } = useUi();
+  const productsQuery = useProducts();
+  const pharmacyProducts = productsQuery.data ?? [];
 
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -62,7 +59,7 @@ export const PharmacyPage = () => {
           <button
             aria-label="Voice search"
             type="button"
-            onClick={() => showToast('Voice search ready...')}
+            onClick={() => showToast('Voice search is not available yet', 'info')}
             className="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors shrink-0"
           >
             <span className="material-symbols-outlined text-[20px]">mic</span>
@@ -78,22 +75,9 @@ export const PharmacyPage = () => {
           </button>
         </div>
 
-        <div className="flex items-center gap-4 mt-3 px-0.5 text-[12px] font-medium text-on-surface-variant whitespace-nowrap overflow-x-auto no-scrollbar">
-          <span className="flex items-center gap-1">
-            <span className="material-symbols-outlined text-[15px] text-primary">bolt</span>
-            Delivery in 60 mins
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="material-symbols-outlined text-[15px] text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>
-              verified
-            </span>
-            100% genuine
-          </span>
-          <span className="hidden min-[400px]:flex items-center gap-1">
-            <span className="material-symbols-outlined text-[15px] text-primary">local_pharmacy</span>
-            Licensed pharmacists
-          </span>
-        </div>
+        <SampleDataNotice className="mt-3">
+          These medicines and prices are sample data. Orders are not sent to a pharmacy and nothing is delivered.
+        </SampleDataNotice>
       </section>
 
       {/* Prescription upload banner */}
@@ -106,18 +90,8 @@ export const PharmacyPage = () => {
           <div className="relative flex-1 min-w-0">
             <h2 className="text-[17px] sm:text-lg lg:text-2xl font-bold leading-snug">Have a prescription?</h2>
             <p className="text-[13px] lg:text-[15px] text-white/80 mt-0.5 leading-snug">
-              Upload it and we'll prepare your order.
+              Prescription upload is coming soon.
             </p>
-            <div className="hidden lg:flex items-center gap-4 mt-3 text-[13px] text-white/75">
-              <span className="flex items-center gap-1">
-                <span className="material-symbols-outlined text-[16px] text-primary-fixed">verified_user</span>
-                Govt. registered pharmacists
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="material-symbols-outlined text-[16px] text-primary-fixed">lock</span>
-                Encrypted & private
-              </span>
-            </div>
           </div>
           <button
             type="button"
@@ -166,7 +140,11 @@ export const PharmacyPage = () => {
           </span>
         </div>
 
-        {filteredProducts.length === 0 ? (
+        {productsQuery.error && !productsQuery.data ? (
+          <ErrorState error={productsQuery.error} onRetry={productsQuery.reload} title="Couldn't load medicines" />
+        ) : productsQuery.isLoading ? (
+          <LoadingState label="Loading medicines…" />
+        ) : filteredProducts.length === 0 ? (
           <div className="py-10 px-6 text-center bg-surface-container-lowest rounded-2xl border border-surface-container">
             <span className="material-symbols-outlined text-[32px] text-outline">search_off</span>
             <p className="text-[15px] font-semibold text-on-surface mt-1">No products found</p>
@@ -256,17 +234,6 @@ export const PharmacyPage = () => {
             })}
           </ul>
         )}
-      </section>
-
-      {/* Delivery guarantee */}
-      <section className="px-margin pt-space-md lg:px-0 lg:pt-8">
-        <div className="px-3.5 py-3 rounded-xl bg-surface-container-low flex items-center gap-3">
-          <span className="material-symbols-outlined text-primary text-[22px] shrink-0">verified_user</span>
-          <p className="text-[12px] text-on-surface-variant leading-snug">
-            <span className="font-semibold text-on-surface">CuraSafe delivery</span> — tamper-proof, sanitised
-            packaging on every order.
-          </p>
-        </div>
       </section>
 
       {/* Floating cart bar (sits above the mobile bottom nav) */}

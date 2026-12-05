@@ -6,10 +6,10 @@ import { USER_PAGE_META } from '../paths';
 const CURRENT_YEAR = new Date().getFullYear();
 
 const HIGHLIGHTS = [
-  { icon: 'stethoscope', title: '3,500+ verified doctors', text: 'Video or in-clinic consults in 15 minutes' },
-  { icon: 'local_pharmacy', title: 'Medicines in 60 minutes', text: 'Genuine medicines with up to 20% off' },
-  { icon: 'biotech', title: 'NABL-certified lab tests', text: 'Free sample collection from your home' },
-  { icon: 'verified_user', title: 'ABHA integrated & secure', text: 'Your records stay private and encrypted' }
+  { icon: 'stethoscope', title: 'Find a doctor', text: 'Search by specialty and book video or clinic visits' },
+  { icon: 'local_pharmacy', title: 'Order medicines', text: 'Browse medicines and track your orders' },
+  { icon: 'biotech', title: 'Book lab tests', text: 'Choose home collection or a lab visit' },
+  { icon: 'family_restroom', title: 'For your whole family', text: 'Book for yourself or a family member' }
 ];
 
 /**
@@ -77,8 +77,8 @@ export const AuthLayout = () => {
             </div>
 
             <p className="mt-6 text-xs text-center text-[#8a979c] flex items-center justify-center gap-1.5">
-              <span className="material-symbols-outlined text-[14px]">lock</span>
-              Your health data is encrypted and private
+              <span className="material-symbols-outlined text-[14px]">info</span>
+              Prototype: accounts are stored only in this browser
             </p>
           </div>
         </div>

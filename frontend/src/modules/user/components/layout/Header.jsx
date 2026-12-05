@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router';
-import { useHealth } from '../../context/HealthContext';
+import { useCart, usePatient, useUi } from '../../context/contexts';
 import { USER_PATHS } from '../../paths';
 import { BrandLogo } from '../../../../components/common/BrandLogo';
 import { UserAvatar } from '../../../../components/common/UserAvatar';
+import { MemberSwitcher } from '../common/MemberSwitcher';
 
 const LOCATIONS = [
   'Indiranagar, Bengaluru',
@@ -23,7 +24,7 @@ const NAV_LINKS = [
 
 /** Location picker shared by the mobile and desktop headers. */
 const LocationPicker = ({ variant = 'mobile' }) => {
-  const { activeLocation, setActiveLocation, showToast } = useHealth();
+  const { activeLocation, setActiveLocation, showToast } = useUi();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -43,7 +44,7 @@ const LocationPicker = ({ variant = 'mobile' }) => {
         onClick={() => setOpen(!open)}
         className={
           variant === 'desktop'
-            ? 'flex items-center gap-1.5 h-10 px-3 rounded-full bg-surface-container-low hover:bg-surface-container text-left transition-colors max-w-[220px]'
+            ? 'flex items-center gap-1.5 h-10 px-3 rounded-full bg-surface-container-low hover:bg-surface-container text-left transition-colors max-w-[150px] xl:max-w-[220px] shrink-0'
             : 'flex items-center gap-0.5 text-left group min-h-[22px] max-w-full'
         }
       >
@@ -104,7 +105,9 @@ const IconButton = ({ label, icon, onClick, children }) => (
 );
 
 export const Header = ({ showBack = false, title = null }) => {
-  const { user, showToast, cartCount, setIsCartDrawerOpen, setIsSosModalOpen } = useHealth();
+  const { showToast, setIsCartDrawerOpen, setIsSosModalOpen } = useUi();
+  const { profile: user, family } = usePatient();
+  const { cartCount } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -132,10 +135,8 @@ export const Header = ({ showBack = false, title = null }) => {
     <IconButton
       label="Notifications"
       icon="notifications"
-      onClick={() => showToast('You have 1 upcoming teleconsultation today!')}
-    >
-      <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-error ring-2 ring-surface"></span>
-    </IconButton>
+      onClick={() => showToast('Notifications are coming in a later update', 'info')}
+    />
   );
 
   return (
@@ -185,14 +186,14 @@ export const Header = ({ showBack = false, title = null }) => {
         <BrandLogo to={USER_PATHS.home} />
         <LocationPicker variant="desktop" />
 
-        <nav aria-label="Main" className="flex items-center gap-1 mx-auto">
+        <nav aria-label="Main" className="flex items-center gap-0.5 xl:gap-1 mx-auto min-w-0">
           {NAV_LINKS.map((link) => (
             <NavLink
               key={link.to}
               to={link.to}
               end={link.end}
               className={({ isActive }) =>
-                `relative h-10 px-4 rounded-full text-[15px] flex items-center transition-colors ${
+                `relative h-10 px-2.5 xl:px-4 rounded-full text-[14px] xl:text-[15px] whitespace-nowrap flex items-center transition-colors ${
                   isActive
                     ? 'text-primary font-bold bg-primary/10'
                     : 'text-on-surface-variant font-medium hover:text-on-surface hover:bg-surface-container-low'
@@ -204,16 +205,22 @@ export const Header = ({ showBack = false, title = null }) => {
           ))}
         </nav>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 xl:gap-1.5 shrink-0">
+          {family.length > 1 && (
+            <div className="hidden 2xl:block">
+              <MemberSwitcher />
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setIsSosModalOpen(true)}
-            className="h-10 px-4 mr-1 rounded-full bg-error-container text-error font-bold text-sm flex items-center gap-1.5 hover:opacity-90 transition-opacity"
+            aria-label="Emergency SOS"
+            className="h-10 px-3 xl:px-4 mr-1 rounded-full bg-error-container text-error font-bold text-sm flex items-center gap-1.5 hover:opacity-90 transition-opacity"
           >
             <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>
               e911_emergency
             </span>
-            SOS
+            <span className="hidden xl:inline">SOS</span>
           </button>
 
           <IconButton label="Cart" icon="shopping_cart" onClick={() => setIsCartDrawerOpen(true)}>
@@ -227,6 +234,11 @@ export const Header = ({ showBack = false, title = null }) => {
           {avatarButton}
         </div>
       </div>
+      {family.length > 1 && (
+        <div className="2xl:hidden border-t border-surface-container/60">
+          <MemberSwitcher variant="bar" />
+        </div>
+      )}
     </header>
   );
 };
