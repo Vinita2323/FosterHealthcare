@@ -21,7 +21,7 @@ export const CONSENTS = [
     type: CONSENT_TYPES.HEALTH_DATA,
     required: true,
     title: 'Storing my health information',
-    text: 'I agree to CuraHealth storing the health information I enter (profile, bookings, records) so the health features work.'
+    text: 'I agree to Foster Healthcare storing the health information I enter (profile, bookings, records) so the health features work.'
   },
   {
     type: CONSENT_TYPES.NOTIFICATIONS,
@@ -83,3 +83,82 @@ export const defaultNotificationPrefs = () =>
       { inApp: true, push: false, sms: false, email: false, ...(c.id === 'offers' ? { inApp: false } : {}) }
     ])
   );
+
+// ---------------------------------------------------------------------------
+// Appointments, payments and notifications (Phase 3)
+// ---------------------------------------------------------------------------
+
+/** A slot is held for this long while the user pays. */
+export const SLOT_HOLD_MINUTES = 10;
+
+/** "Join" opens this long before the slot starts, and stays open until the slot ends. */
+export const JOIN_WINDOW_MINUTES = 10;
+
+/** How far ahead the doctor page shows slots. */
+export const SLOT_PREVIEW_DAYS = 7;
+
+/**
+ * Refund policy applied when a patient cancels. The first rule whose `minHoursBefore` is met applies.
+ * Change the numbers here; the booking screens and the mock server both read them.
+ */
+export const REFUND_POLICY = [
+  { minHoursBefore: 2, percent: 100, label: 'Full refund if you cancel at least 2 hours before the start' },
+  { minHoursBefore: 0, percent: 0, label: 'No refund if you cancel less than 2 hours before the start' }
+];
+
+/** Reminders created before an appointment, in hours. */
+export const REMINDER_HOURS = [24, 1];
+
+export const CONSULT_MODES = {
+  video: { label: 'Video consultation', short: 'Video', icon: 'videocam' },
+  audio: { label: 'Audio consultation', short: 'Audio', icon: 'call' },
+  clinic: { label: 'Clinic visit', short: 'Clinic', icon: 'apartment' }
+};
+
+export const SYMPTOMS = ['Fever', 'Cough or cold', 'Headache', 'Body ache', 'Stomach pain', 'Chest discomfort', 'Skin problem', 'Follow-up visit'];
+
+export const refundFor = (hoursBefore) => REFUND_POLICY.find((rule) => hoursBefore >= rule.minHoursBefore) ?? REFUND_POLICY[REFUND_POLICY.length - 1];
+
+// ---------------------------------------------------------------------------
+// Records, labs and medicines (Phase 4)
+// ---------------------------------------------------------------------------
+
+export const RECORD_CATEGORIES = {
+  prescription: { label: 'Prescriptions', icon: 'prescriptions' },
+  lab_report: { label: 'Lab reports', icon: 'biotech' },
+  other: { label: 'Other documents', icon: 'folder_open' }
+};
+
+/** What "Other documents" can be. */
+export const OTHER_KINDS = {
+  discharge: 'Discharge summary',
+  scan: 'Scan or imaging',
+  bill: 'Bill or receipt',
+  vaccination: 'Vaccination record',
+  other: 'Other'
+};
+
+export const UPLOAD_RULES = {
+  maxBytes: 10 * 1024 * 1024,
+  types: { 'application/pdf': 'PDF', 'image/jpeg': 'JPG', 'image/png': 'PNG' },
+  accept: 'application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png'
+};
+
+/** Files up to this size are kept in the demo storage so they can be opened again after a reload. */
+export const MOCK_FILE_KEEP_BYTES = 1024 * 1024;
+
+export const SHARE_EXPIRIES = {
+  '24h': 'For 24 hours',
+  '7d': 'For 7 days',
+  appointment_end: 'Until the appointment ends'
+};
+
+/** Lab bookings can be cancelled with a full refund this long before the slot. */
+export const LAB_REFUND_HOURS = 4;
+
+/** Demo only: how fast the mock lab and pharmacy move an order to its next status. */
+export const DEMO_STEP_SECONDS = 20;
+
+export const DELIVERY_FEE = { amount: 40, freeAbove: 500 };
+export const GST_INCLUDED_PERCENT = 12;
+export const RETURN_WINDOW_DAYS = 7;

@@ -137,7 +137,7 @@ export const EmergencyContactsPage = () => {
         )}
       </Card>
       <p className="text-[12px] text-on-surface-variant mt-3 px-1">
-        Contacts are only used for the Call buttons on the SOS screen. CuraHealth never calls or messages them for you.
+        Contacts appear on the Emergency screen for quick calls. You can also choose to send them an alert, and nothing is sent unless you press Send.
       </p>
     </PageShell>
   );

@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { BrandLogo } from '../../../components/common/BrandLogo';
+import fosterLogo from '/foster-logo.png';
 import { USER_PAGE_META } from '../paths';
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -21,14 +22,14 @@ export const AuthLayout = () => {
   const title = USER_PAGE_META[pathname.replace(/\/+$/, '')]?.title ?? 'Account';
 
   useEffect(() => {
-    document.title = `${title} | CuraHealth`;
+    document.title = `${title} | Foster Healthcare`;
     window.scrollTo(0, 0);
   }, [title]);
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-2 bg-white">
       {/* Brand panel — desktop only */}
-      <aside className="hidden lg:flex relative overflow-hidden flex-col justify-between p-12 xl:p-16 bg-gradient-to-br from-[#004e49] via-primary to-[#003834] text-white">
+      <aside className="hidden lg:flex relative overflow-hidden flex-col justify-between p-12 xl:p-16 bg-gradient-to-br from-[#0a3d7a] via-[#0a5fc0] to-[#0a3d7a] text-white">
         <div className="absolute -right-24 -top-24 w-96 h-96 rounded-full bg-white/5 pointer-events-none" />
         <div className="absolute -left-16 -bottom-32 w-[28rem] h-[28rem] rounded-full bg-primary-fixed/10 pointer-events-none" />
 
@@ -60,23 +61,22 @@ export const AuthLayout = () => {
           </ul>
         </div>
 
-        <p className="relative text-xs text-white/50">© {CURRENT_YEAR} CuraHealth · 24×7 Helpline 1800-123-4567</p>
+        <p className="relative text-xs text-white/50">© {CURRENT_YEAR} Foster Healthcare · 24×7 Helpline 1800-123-4567</p>
       </aside>
 
       {/* Form panel */}
-      <main className="min-h-screen lg:min-h-0 flex flex-col bg-gradient-to-b from-[#e8f3f2] via-[#f2f7f9] to-[#f5f8fa]">
-        <div className="flex-1 flex items-start sm:items-center justify-center px-4 pt-8 pb-8 sm:px-8 lg:py-12">
+      <main style={{ "--color-primary": "#0a5fc0", "--color-primary-container": "#084f9f", "--color-primary-fixed": "#eaf2fd" }} className="min-h-screen lg:min-h-0 flex flex-col bg-[#f3f7fc]">
+        <div className="flex-1 flex items-center justify-center px-margin py-6 sm:px-8 lg:py-12">
           <div className="w-full max-w-[440px]">
-            <div className="lg:hidden flex justify-center mb-6">
-              <BrandLogo />
-            </div>
-
             {/* Form card */}
-            <div className="bg-white rounded-2xl border border-[#e2e9ec] shadow-[0_10px_40px_-12px_rgba(8,29,44,0.15)] px-5 py-7 sm:px-8 sm:py-9">
+            <div className="bg-white rounded-xl border border-[#dbe3ec] shadow-[0_2px_10px_rgba(10,61,122,0.06)] px-4 pb-5 pt-3 lg:px-8 lg:pb-8">
+              <div className="flex justify-center mb-3">
+                <img src={fosterLogo} alt="Foster Healthcare" width="96" height="96" className="w-24 h-24 object-contain" />
+              </div>
               <Outlet />
             </div>
 
-            <p className="mt-6 text-xs text-center text-[#8a979c] flex items-center justify-center gap-1.5">
+            <p className="mt-2 text-[11px] text-center text-[#a0acb5] flex items-center justify-center gap-1.5">
               <span className="material-symbols-outlined text-[14px]">info</span>
               Prototype: accounts are stored only in this browser
             </p>

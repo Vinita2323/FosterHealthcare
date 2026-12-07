@@ -1,11 +1,10 @@
 import React from 'react';
+import { Link } from 'react-router';
+import { USER_PATHS } from '../../paths';
 import { useUi } from '../../context/contexts';
 import { useBodyScrollLock } from '../../../../hooks/useBodyScrollLock';
 
-/**
- * Prescription upload is not built yet (planned with medical records).
- * This modal says so honestly instead of pretending to upload.
- */
+/** Where to add a prescription: upload to Records, then attach it at checkout. */
 export const PrescriptionModal = () => {
   const { isPrescriptionModalOpen, setIsPrescriptionModalOpen } = useUi();
 
@@ -33,7 +32,7 @@ export const PrescriptionModal = () => {
               receipt_long
             </span>
             <h3 id="rx-title" className="font-headline-sm text-headline-sm font-bold text-on-surface">
-              Upload Prescription
+              Add a prescription
             </h3>
           </div>
           <button
@@ -46,23 +45,13 @@ export const PrescriptionModal = () => {
           </button>
         </div>
 
-        <div className="py-4 flex flex-col items-center gap-2 text-center">
-          <span className="material-symbols-outlined text-outline text-[40px]" aria-hidden="true">
-            upload_file
-          </span>
-          <p className="text-[15px] font-semibold text-on-surface">Prescription upload is coming soon</p>
-          <p className="text-[13px] text-on-surface-variant leading-snug">
-            You can&apos;t upload a prescription in this version yet. Nothing has been uploaded or sent to a pharmacist.
-          </p>
+        <p className="text-[13px] text-on-surface-variant leading-snug">
+          Upload your prescription to your health records (PDF, JPG or PNG, up to 10 MB). At checkout you attach it to the order and a pharmacist reviews it.
+        </p>
+        <div className="flex flex-col gap-2">
+          <Link to={`${USER_PATHS.recordUpload}?category=prescription`} onClick={close} className="h-11 rounded-full bg-primary text-on-primary text-sm font-semibold flex items-center justify-center">Upload a prescription</Link>
+          <Link to={USER_PATHS.records} onClick={close} className="h-11 rounded-full bg-surface-container text-on-surface text-sm font-semibold flex items-center justify-center">Use one from my records</Link>
         </div>
-
-        <button
-          type="button"
-          onClick={close}
-          className="h-11 rounded-full bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container transition-colors"
-        >
-          OK
-        </button>
       </div>
     </div>
   );

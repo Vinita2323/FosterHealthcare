@@ -112,8 +112,8 @@ export const RegisterPage = () => {
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
       <div className="mb-2">
-        <h1 className="text-2xl lg:text-[28px] leading-tight font-bold tracking-tight text-on-surface">Create your account</h1>
-        <p className="text-[15px] text-on-surface-variant mt-1.5">We&apos;ll verify your mobile number with a one-time code.</p>
+        <h1 className="text-center text-[20px] lg:text-[26px] leading-tight font-bold tracking-tight text-on-surface">Create your account</h1>
+        <p className="text-center text-[13px] text-on-surface-variant mt-1">We&apos;ll verify your mobile number with a one-time code.</p>
       </div>
 
       <FormAlert message={formError} />

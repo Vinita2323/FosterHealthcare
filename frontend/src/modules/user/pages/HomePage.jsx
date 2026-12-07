@@ -1,12 +1,24 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useCart, useUi } from '../context/contexts';
-import { useAppointments, useProducts, useSpecialties } from '../hooks/queries';
-import { statusLabel } from '../constants/statuses';
-import { USER_PATHS } from '../paths';
+import { useAppointments, useLabBookings, useOrders, useProducts, useRecords, useSevaCases, useSpecialties } from '../hooks/queries';
+import { useMemberFilter } from '../hooks/useMemberFilter';
+import svc_doctor from '../../../assets/services/doctor.svg';
+import svc_lab from '../../../assets/services/lab.svg';
+import svc_medicine from '../../../assets/services/medicine.svg';
+import svc_hospital from '../../../assets/services/hospital.svg';
+import svc_emergency from '../../../assets/services/emergency.svg';
+import svc_seva from '../../../assets/services/seva.svg';
+import svc_schemes from '../../../assets/services/schemes.svg';
+import { PromoBanners } from '../components/home/PromoBanners';
+import { isOrderActive, orderStatusLabel } from '../utils/orders';
+import { USER_PATHS, bookingPath, labBookingPath, orderPath, recordPath, sevaCasePath } from '../paths';
+
+const svc = { doctor: svc_doctor, lab: svc_lab, medicine: svc_medicine, hospital: svc_hospital, emergency: svc_emergency, seva: svc_seva, schemes: svc_schemes };
 
 export const HomePage = () => {
-  const { goTo, setIsSosModalOpen, setIsPrescriptionModalOpen, joinVideoRoom, showToast } = useUi();
+  const navigate = useNavigate();
+  const { goTo, showToast } = useUi();
   const { updateCartQuantity, cart } = useCart();
   const { data: appointments = [] } = useAppointments();
   const { data: doctorSpecialties = [] } = useSpecialties();
@@ -14,20 +26,29 @@ export const HomePage = () => {
 
   const [searchQuery, setSearchQuery] = useState('');
 
-  const upcomingApt = appointments[0];
-  const upcomingIsVideo = upcomingApt?.mode === 'video';
+  const [, , filterByMember] = useMemberFilter();
+  const orders = filterByMember(useOrders().data ?? []);
+  const labBookings = filterByMember(useLabBookings().data ?? []);
+  const sevaCases = filterByMember(useSevaCases().data ?? []);
+  const reports = (useRecords({ category: 'lab_report' }).data ?? []).filter((r) => filterByMember([r]).length > 0).slice(0, 3);
+  const activeOrders = orders.filter((o) => o.paymentStatus === 'success' && isOrderActive(o));
+
+  // Things the user needs to do. Each one links straight to where it can be done.
+  const pending = [
+    ...filterByMember(appointments).filter((a) => a.status === 'pending_payment').map((a) => ({ id: a.id, icon: 'payments', text: `Complete payment for your appointment with ${a.doctor.name}`, to: bookingPath(a.id) })),
+    ...labBookings.filter((b) => !b.legacy && b.status !== 'cancelled' && b.paymentStatus !== 'success').map((b) => ({ id: b.id, icon: 'payments', text: `Complete payment for lab booking ${b.bookingId}`, to: labBookingPath(b.id) })),
+    ...orders.filter((o) => !o.legacy && o.status !== 'cancelled' && !o.paymentId).map((o) => ({ id: o.id, icon: 'payments', text: `Complete payment for order ${o.id}`, to: orderPath(o.id) })),
+    ...orders.filter((o) => o.status === 'prescription_rejected').map((o) => ({ id: o.id + 'rx', icon: 'upload_file', text: `Upload a new prescription for order ${o.id}`, to: orderPath(o.id) })),
+    ...orders.filter((o) => o.proposal?.status === 'pending').map((o) => ({ id: o.id + 'sub', icon: 'swap_horiz', text: `Approve or decline a substitute for order ${o.id}`, to: orderPath(o.id) })),
+    ...labBookings.filter((b) => b.status === 'report_ready' && b.reportRecordId).map((b) => ({ id: b.id + 'rep', icon: 'description', text: `Report ready: ${b.testTitle}`, to: recordPath(b.reportRecordId) })),
+    ...sevaCases.filter((c) => c.status === 'documents_needed').map((c) => ({ id: c.id, icon: 'folder_open', text: `Documents needed for Seva case ${c.id}`, to: sevaCasePath(c.id) }))
+  ];
 
   const handleSearch = (e) => {
     e.preventDefault();
-    if (!searchQuery.trim()) return;
-    const q = searchQuery.toLowerCase();
-    if (q.includes('doctor') || q.includes('cardio') || q.includes('physician') || q.includes('fever')) {
-      goTo('doctors');
-    } else if (q.includes('test') || q.includes('blood') || q.includes('body') || q.includes('lab')) {
-      goTo('labs');
-    } else {
-      goTo('pharmacy');
-    }
+    const q = searchQuery.trim();
+    if (!q) return;
+    navigate(`${USER_PATHS.search}?q=${encodeURIComponent(q)}`);
   };
 
   return (
@@ -35,14 +56,14 @@ export const HomePage = () => {
       {/* Top: search, then the upcoming appointment */}
       <div className="flex flex-col lg:gap-6 lg:pt-8">
       {/* Global Health Omni-Search Bar */}
-      <section className="px-margin pt-space-md lg:px-0 lg:pt-0">
-        <form onSubmit={handleSearch} className="flex items-center gap-space-xs bg-surface-container-lowest rounded-full shadow-sm p-1.5 lg:p-2 lg:border lg:border-surface-container focus-within:shadow-md transition-shadow">
-          <div className="w-10 h-10 rounded-full flex items-center justify-center text-primary shrink-0">
-            <span className="material-symbols-outlined text-[22px]">search</span>
+      <section className="hidden lg:block lg:px-0 lg:pt-0">
+        <form onSubmit={handleSearch} className="flex items-center gap-2 bg-white rounded-full border border-surface-container px-2 py-1 lg:p-2 focus-within:border-primary/50 transition-colors">
+          <div className="w-8 h-8 rounded-full flex items-center justify-center text-primary shrink-0">
+            <span className="material-symbols-outlined text-[18px]">search</span>
           </div>
           <input
-            className="w-full bg-transparent text-on-surface font-body-md text-body-md placeholder:text-outline outline-none px-1"
-            placeholder="Search doctors, medicines, lab tests..."
+            className="w-full bg-transparent text-on-surface text-[14px] placeholder:text-outline outline-none px-1"
+            placeholder="Search doctors, medicines…"
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -51,303 +72,86 @@ export const HomePage = () => {
             type="button"
             aria-label="Voice Search"
             onClick={() => showToast('Voice search is not available yet', 'info')}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors shrink-0"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors shrink-0"
           >
-            <span className="material-symbols-outlined text-[20px]">mic</span>
-          </button>
-          <button
-            type="submit"
-            aria-label="Filters"
-            className="w-10 h-10 rounded-full flex items-center justify-center bg-primary text-on-primary shadow-sm hover:bg-primary-container transition-colors shrink-0"
-          >
-            <span className="material-symbols-outlined text-[18px]">tune</span>
+            <span className="material-symbols-outlined text-[18px]">mic</span>
           </button>
         </form>
       </section>
 
-      {/* Live Upcoming Appointment Card (Urgent context) */}
-      {upcomingApt && (
-        <section className="px-margin pt-space-md lg:px-0 lg:pt-0">
-          <div className="relative overflow-hidden rounded-2xl bg-surface-container-lowest shadow-md p-space-md lg:p-6 flex flex-col gap-space-sm lg:grid lg:grid-cols-[1fr_360px] lg:items-center lg:gap-x-10 lg:gap-y-3 border border-surface-container">
-            <div className="flex items-center justify-between lg:col-span-2">
-              <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm font-semibold">
-                <span className="w-2 h-2 rounded-full bg-primary"></span>
-                <span>{statusLabel('appointment', upcomingApt.status)}</span>
-              </div>
-              <span className="font-label-sm text-label-sm text-on-surface-variant font-medium">
-                {upcomingApt.scheduledTime}
-              </span>
+      <PromoBanners />
+
+      {/* Service tiles */}
+      <section className="px-margin pt-4 lg:px-0 lg:pt-8" aria-label="Services">
+        <div className="grid grid-cols-4 gap-x-2 gap-y-2.5 lg:grid-cols-7">
+          <Link to={USER_PATHS.doctors} className="flex flex-col items-center gap-1.5 text-center group">
+            <img src={svc.doctor} alt="" width="56" height="56" className="w-14 h-14 rounded-full group-active:scale-95 transition-transform" draggable="false" />
+            <span className="text-[11px] text-on-surface-variant font-medium leading-tight">Doctor consultation</span>
+          </Link>
+          <Link to={USER_PATHS.labs} className="flex flex-col items-center gap-1.5 text-center group">
+            <img src={svc.lab} alt="" width="56" height="56" className="w-14 h-14 rounded-full group-active:scale-95 transition-transform" draggable="false" />
+            <span className="text-[11px] text-on-surface-variant font-medium leading-tight">Lab tests</span>
+          </Link>
+          <Link to={USER_PATHS.pharmacy} className="flex flex-col items-center gap-1.5 text-center group">
+            <img src={svc.medicine} alt="" width="56" height="56" className="w-14 h-14 rounded-full group-active:scale-95 transition-transform" draggable="false" />
+            <span className="text-[11px] text-on-surface-variant font-medium leading-tight">Medicines</span>
+          </Link>
+          <Link to={USER_PATHS.hospitals} className="flex flex-col items-center gap-1.5 text-center group">
+            <img src={svc.hospital} alt="" width="56" height="56" className="w-14 h-14 rounded-full group-active:scale-95 transition-transform" draggable="false" />
+            <span className="text-[11px] text-on-surface-variant font-medium leading-tight">Hospitals</span>
+          </Link>
+          <Link to={USER_PATHS.emergency} className="flex flex-col items-center gap-1.5 text-center group">
+            <img src={svc.emergency} alt="" width="56" height="56" className="w-14 h-14 rounded-full group-active:scale-95 transition-transform" draggable="false" />
+            <span className="text-[11px] text-on-surface-variant font-medium leading-tight">Emergency help</span>
+          </Link>
+          <Link to={USER_PATHS.seva} className="flex flex-col items-center gap-1.5 text-center group">
+            <img src={svc.seva} alt="" width="56" height="56" className="w-14 h-14 rounded-full group-active:scale-95 transition-transform" draggable="false" />
+            <span className="text-[11px] text-on-surface-variant font-medium leading-tight">Seva Healthcare</span>
+          </Link>
+          <Link to={USER_PATHS.schemes} className="flex flex-col items-center gap-1.5 text-center group">
+            <img src={svc.schemes} alt="" width="56" height="56" className="w-14 h-14 rounded-full group-active:scale-95 transition-transform" draggable="false" />
+            <span className="text-[11px] text-on-surface-variant font-medium leading-tight">Government schemes</span>
+          </Link>
+        </div>
+      </section>
+
+      {/* Pending actions */}
+      {pending.length > 0 && (
+      <section className="px-margin pt-4 lg:px-0 lg:pt-8" aria-label="Things to do">
+        <h3 className="text-[15px] text-on-surface font-bold mb-2">Things to do</h3>
+          <ul className="flex flex-col gap-2">
+            {pending.map((p) => (
+              <li key={p.id}><Link to={p.to} className="flex items-center gap-3 rounded-2xl bg-[#fff4d6] border border-[#f0d58a] p-3 text-[13px] font-semibold text-[#6b4a00]"><span className="material-symbols-outlined text-[20px]">{p.icon}</span><span className="flex-1 min-w-0">{p.text}</span><span className="material-symbols-outlined text-[18px]">chevron_right</span></Link></li>
+            ))}
+          </ul>
+      </section>
+      )}
+
+      {/* Active orders and recent reports */}
+      {(activeOrders.length > 0 || reports.length > 0) && (
+        <section className="px-margin pt-4 lg:px-0 lg:pt-8 grid gap-4 lg:grid-cols-2">
+          {activeOrders.length > 0 && (
+            <div>
+              <h3 className="text-[15px] text-on-surface font-bold mb-2">Active orders</h3>
+              <ul className="flex flex-col gap-2">{activeOrders.slice(0, 3).map((o) => <li key={o.id}><Link to={orderPath(o.id)} className="flex justify-between gap-2 rounded-2xl bg-surface-container-lowest border border-surface-container p-3 text-[13px]"><span className="font-semibold truncate">{o.id}</span><span className="text-on-surface-variant shrink-0">{orderStatusLabel(o.status)}</span></Link></li>)}</ul>
             </div>
-            <div className="flex items-center gap-space-md">
-              <div className="relative shrink-0">
-                <img
-                  className="w-14 h-14 rounded-full object-cover shadow-inner"
-                  src={upcomingApt.doctor.avatar}
-                  alt={upcomingApt.doctor.name}
-                />
-                <span className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-primary flex items-center justify-center text-on-primary">
-                  <span
-                    className="material-symbols-outlined text-[11px]"
-                    style={{ fontVariationSettings: "'FILL' 1" }}
-                  >
-                    check
-                  </span>
-                </span>
-              </div>
-              <div className="flex flex-col min-w-0 flex-1">
-                <h3 className="font-headline-sm text-headline-sm text-on-surface font-semibold truncate">
-                  {upcomingApt.doctor.name}
-                </h3>
-                <p className="font-body-sm text-body-sm text-on-surface-variant truncate">
-                  {upcomingApt.doctor.specialty} • {upcomingApt.doctor.hospital}
-                </p>
-                <div className="flex items-center gap-1 mt-0.5 text-primary font-label-sm text-[12px]">
-                  <span className="material-symbols-outlined text-[14px]">{upcomingIsVideo ? 'videocam' : 'apartment'}</span>
-                  <span>{upcomingApt.type}</span>
-                </div>
-              </div>
+          )}
+          {reports.length > 0 && (
+            <div>
+              <h3 className="text-[15px] text-on-surface font-bold mb-2">Recent reports</h3>
+              <ul className="flex flex-col gap-2">{reports.map((r) => <li key={r.id}><Link to={recordPath(r.id)} className="flex justify-between gap-2 rounded-2xl bg-surface-container-lowest border border-surface-container p-3 text-[13px]"><span className="font-semibold truncate">{r.title}</span><span className="text-on-surface-variant shrink-0">{r.date}</span></Link></li>)}</ul>
             </div>
-            <div className="flex items-center gap-space-sm pt-1 lg:pt-0">
-              {upcomingIsVideo ? (
-                <button
-                  type="button"
-                  onClick={() => joinVideoRoom(upcomingApt)}
-                  className="flex-1 h-11 rounded-full bg-primary text-on-primary font-label-lg text-label-lg font-semibold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-transform hover:bg-primary-container"
-                >
-                  <span className="material-symbols-outlined text-[18px]">video_call</span>
-                  <span>Join Video Room</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => goTo('bookings')}
-                  className="flex-1 h-11 rounded-full bg-primary text-on-primary font-label-lg text-label-lg font-semibold flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-transform hover:bg-primary-container"
-                >
-                  <span className="material-symbols-outlined text-[18px]">event</span>
-                  <span>View booking</span>
-                </button>
-              )}
-              <button
-                aria-label="Appointment details"
-                onClick={() => goTo('bookings')}
-                className="w-11 h-11 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center shrink-0 active:scale-95 transition-transform hover:bg-surface-container-high"
-              >
-                <span className="material-symbols-outlined text-[20px]">more_vert</span>
-              </button>
-            </div>
-          </div>
+          )}
         </section>
       )}
       </div>
 
-      {/* Primary Services (3 Core Pillars) */}
-      <section className="px-margin pt-space-lg lg:px-0 lg:pt-12">
-        <div className="flex items-center justify-between mb-space-sm">
-          <h3 className="font-headline-sm text-headline-sm text-on-surface font-bold">
-            Medical Care Services
-          </h3>
-          <span
-            onClick={() => goTo('doctors')}
-            className="font-label-md text-label-md text-primary font-semibold cursor-pointer"
-          >
-            All Services
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-space-sm lg:gap-6">
-          {/* 1. Consult Doctor Hero Card */}
-          <div
-            onClick={() => goTo('doctors')}
-            className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-surface-container-high to-surface-container-lowest p-space-md shadow-sm flex items-center justify-between cursor-pointer group hover:shadow-md transition-shadow"
-          >
-            <div className="flex flex-col max-w-[62%] z-10">
-              <div className="flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary font-label-sm text-[11px] font-semibold">
-                  Video & Clinic
-                </span>
-              </div>
-              <h4 className="font-headline-sm text-headline-sm text-on-surface font-bold mt-1">
-                Consult Doctor
-              </h4>
-              <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5 line-clamp-2">
-                Book a video consultation or an in-clinic visit
-              </p>
-              <button className="mt-space-sm self-start h-9 px-4 rounded-full bg-primary text-on-primary font-label-md text-label-md font-semibold flex items-center gap-1 shadow-sm group-hover:bg-primary-container transition-colors">
-                <span>Book Doctor</span>
-                <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
-              </button>
-            </div>
-            <div className="w-28 h-28 shrink-0 relative">
-              <img
-                className="w-full h-full object-contain"
-                alt="3D stethoscope and medical cross"
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuBZDFJtB-CYBAH7KEVCsPCMcNKj3yHkALoVdKdoQxAZxuR8grU-0LgdHQddR19v8z10oY-35ldh2hOmuZ7Up1Nm_2OoDshmoc0f6ddTxRGYaLPptCmJFh98NPqPzOkPmw1gCvYTQ91Oacy_FQsX449WItOELsbSHAeJzzvobEUt0wn8b8x0Q0cJtdHR3EqSKTvAhb-VzMs515ghYwGfiwYD8pjyPr6WRhCGsJG-ZDs"
-              />
-            </div>
-          </div>
-
-          {/* 2. Order Medicines Hero Card */}
-          <div
-            onClick={() => goTo('pharmacy')}
-            className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-surface-container to-surface-container-lowest p-space-md shadow-sm flex items-center justify-between cursor-pointer group hover:shadow-md transition-shadow"
-          >
-            <div className="flex flex-col max-w-[62%] z-10">
-              <div className="flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-fixed-variant font-label-sm text-[11px] font-semibold">
-                  Pharmacy
-                </span>
-              </div>
-              <h4 className="font-headline-sm text-headline-sm text-on-surface font-bold mt-1">
-                Order Medicines
-              </h4>
-              <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5 line-clamp-2">
-                Browse medicines and track your orders
-              </p>
-              <button className="mt-space-sm self-start h-9 px-4 rounded-full bg-primary text-on-primary font-label-md text-label-md font-semibold flex items-center gap-1 shadow-sm group-hover:bg-primary-container transition-colors">
-                <span>Order Now</span>
-                <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
-              </button>
-            </div>
-            <div className="w-28 h-28 shrink-0 relative">
-              <img
-                className="w-full h-full object-contain"
-                alt="3D pharmacy delivery pack and capsules"
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuDtbK47tjCPyFS3mRVuvk0In4RNtaj4NemHjqOT27Ic1SF7he944SlZRg-uw2WVdYuNWfKQBie_9KiBN-mqPGApqKIKcNG3TOJieiUd070XsQvLNhvZB0ZDL4q8sBcMOodJFMkG4n20lp-ac-3k-IES1IBYZ6IiQj12tmpDgpGFeVLAep1_xh7zXAjJ3X_GfG3dFwz8L_ygk47ibhzEvkgNkMsAbJBDw7td7gCzSHs"
-              />
-            </div>
-          </div>
-
-          {/* 3. Book Lab Tests Hero Card */}
-          <div
-            onClick={() => goTo('labs')}
-            className="md:col-span-2 lg:col-span-1 relative overflow-hidden rounded-2xl bg-gradient-to-r from-surface-container-low to-surface-container-lowest p-space-md shadow-sm flex items-center justify-between cursor-pointer group hover:shadow-md transition-shadow"
-          >
-            <div className="flex flex-col max-w-[62%] z-10">
-              <div className="flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded-full bg-surface-container text-primary font-label-sm text-[11px] font-semibold">
-                  Home Pickup
-                </span>
-              </div>
-              <h4 className="font-headline-sm text-headline-sm text-on-surface font-bold mt-1">
-                Book Lab Tests
-              </h4>
-              <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5 line-clamp-2">
-                Home sample collection or a visit to the lab
-              </p>
-              <button className="mt-space-sm self-start h-9 px-4 rounded-full bg-primary text-on-primary font-label-md text-label-md font-semibold flex items-center gap-1 shadow-sm group-hover:bg-primary-container transition-colors">
-                <span>Book Test</span>
-                <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
-              </button>
-            </div>
-            <div className="w-28 h-28 shrink-0 relative">
-              <img
-                className="w-full h-full object-contain"
-                alt="3D diagnostic lab tests microscope and blood vials"
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuCUlvmpajxuX1gQmnvd6TwOav84511MBskR5iQSrY90lyofvJxlIIIH4CzfmcY0LnyVdgqZgEPor2fZLDo5k4F5mXjdKO0vTIPjwSI4axpcMQVRBMupbI5F-xIxn86ciLWMfDL5ljgSP3ReiHrxltz2mW7tdonYB4rpekJgMQmvBBPpfgK-0yFiOPKVI9-mONj2CVymDVciG9bKGqeCvqD0dgJU4pm6579P3oIz8AA"
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="lg:grid lg:grid-cols-2 lg:gap-6">
-      {/* Quick Action Badges & Digital Health Tools */}
-      <section className="px-margin pt-space-lg lg:px-0 lg:pt-12">
-        <div className="grid grid-cols-4 gap-space-xs text-center lg:h-full lg:content-center lg:gap-4 lg:rounded-2xl lg:bg-surface-container-lowest lg:border lg:border-surface-container lg:shadow-sm lg:p-6">
-          {/* Rx Upload */}
-          <button
-            type="button"
-            onClick={() => setIsPrescriptionModalOpen(true)}
-            className="flex flex-col items-center gap-1.5 group"
-          >
-            <div className="w-14 h-14 rounded-2xl bg-surface-container-high flex items-center justify-center text-primary shadow-sm group-active:scale-95 transition-transform hover:bg-surface-container">
-              <span className="material-symbols-outlined text-[24px]">document_scanner</span>
-            </div>
-            <span className="font-label-sm text-label-sm text-on-surface font-medium leading-tight">
-              Upload Rx
-            </span>
-          </button>
-
-          {/* ABHA Health Card */}
-          <button
-            type="button"
-            onClick={() => goTo('profile')}
-            className="flex flex-col items-center gap-1.5 group"
-          >
-            <div className="w-14 h-14 rounded-2xl bg-surface-container-high flex items-center justify-center text-primary shadow-sm group-active:scale-95 transition-transform relative hover:bg-surface-container">
-              <span className="material-symbols-outlined text-[24px]">badge</span>
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary-fixed-dim"></span>
-            </div>
-            <span className="font-label-sm text-label-sm text-on-surface font-medium leading-tight">
-              ABHA ID
-            </span>
-          </button>
-
-          {/* 24x7 Ambulance */}
-          <button
-            type="button"
-            onClick={() => setIsSosModalOpen(true)}
-            className="flex flex-col items-center gap-1.5 group"
-          >
-            <div className="w-14 h-14 rounded-2xl bg-surface-container-high flex items-center justify-center text-primary shadow-sm group-active:scale-95 transition-transform hover:bg-surface-container">
-              <span className="material-symbols-outlined text-[24px]">ambulance</span>
-            </div>
-            <span className="font-label-sm text-label-sm text-on-surface font-medium leading-tight">
-              Ambulance
-            </span>
-          </button>
-
-          {/* Health Insurance */}
-          <button
-            type="button"
-            onClick={() => goTo('profile')}
-            className="flex flex-col items-center gap-1.5 group"
-          >
-            <div className="w-14 h-14 rounded-2xl bg-surface-container-high flex items-center justify-center text-primary shadow-sm group-active:scale-95 transition-transform hover:bg-surface-container">
-              <span className="material-symbols-outlined text-[24px]">health_and_safety</span>
-            </div>
-            <span className="font-label-sm text-label-sm text-on-surface font-medium leading-tight">
-              Insurance
-            </span>
-          </button>
-        </div>
-      </section>
-
-      {/* Promotional Wellness Banner */}
-      <section className="px-margin pt-space-lg lg:px-0 lg:pt-12">
-        <div className="rounded-2xl bg-primary text-on-primary p-space-md lg:p-6 shadow-md relative overflow-hidden flex flex-col justify-between min-h-[140px] lg:h-full">
-          <div className="absolute -right-8 -bottom-8 w-36 h-36 rounded-full bg-primary-fixed/20 pointer-events-none"></div>
-          <div className="flex items-center justify-between z-10">
-            <span className="px-2.5 py-0.5 rounded-full bg-on-primary/20 backdrop-blur-md font-label-sm text-[11px] font-bold uppercase tracking-wider text-on-primary">
-              Lab package
-            </span>
-          </div>
-          <div className="z-10 mt-2">
-            <h4 className="font-headline-sm text-headline-sm font-bold leading-tight">
-              Full Body Health Checkup
-            </h4>
-            <p className="font-body-sm text-[12px] opacity-90">
-              Liver, lipid, thyroid and more in one package. See what&apos;s included and the price.
-            </p>
-          </div>
-          <div className="flex items-center justify-end pt-2 z-10">
-            <button
-              type="button"
-              onClick={() => goTo('labs')}
-              className="h-8 px-3 rounded-full bg-surface-container-lowest text-primary font-label-md text-label-md font-bold shadow-sm active:scale-95 transition-transform hover:bg-surface-container"
-            >
-              View package
-            </button>
-          </div>
-        </div>
-      </section>
-      </div>
-
       {/* Popular Doctor Specializations */}
-      <section className="pt-space-lg lg:pt-12">
-        <div className="px-margin lg:px-0 flex items-center justify-between mb-space-sm lg:mb-4">
+      <section className="px-margin pt-4 lg:px-0 lg:pt-12">
+        <div className="rounded-lg border border-[#cfd8e3] border-t-[3px] border-t-[#2f9e2b] bg-white py-2.5 lg:p-5">
+        <div className="px-3 lg:px-0 flex items-center justify-between mb-2 lg:mb-4">
           <div>
-            <h3 className="font-headline-sm text-headline-sm text-on-surface font-bold">
+            <h3 className="text-[15px] text-on-surface font-bold">
               Find Specialists
             </h3>
             <p className="font-body-sm text-[12px] text-on-surface-variant">
@@ -356,39 +160,39 @@ export const HomePage = () => {
           </div>
           <button
             onClick={() => goTo('doctors')}
-            className="font-label-md text-label-md text-primary font-semibold"
+            className="text-[13px] text-[#0a5fc0] font-semibold whitespace-nowrap shrink-0"
           >
             See All
           </button>
         </div>
 
         {/* Horizontal Scrolling Specializations */}
-        <div className="flex overflow-x-auto gap-space-sm px-margin pb-1 scrollbar-none lg:grid lg:grid-cols-7 lg:gap-4 lg:px-0 lg:overflow-visible">
-          {doctorSpecialties.filter(s => s.id !== 'all').map(spec => (
+        <div className="grid grid-cols-2 gap-2 px-3 lg:grid-cols-7 lg:gap-4 lg:px-0">
+          {doctorSpecialties.filter(s => s.id !== 'all').slice(0, 7).map((spec, i) => (
             <Link
               key={spec.id}
               to={`${USER_PATHS.doctors}?specialty=${spec.id}`}
-              className="shrink-0 w-32 lg:w-auto p-space-sm lg:py-5 rounded-2xl bg-surface-container-lowest shadow-sm flex flex-col items-center text-center cursor-pointer hover:shadow-md transition-all active:scale-95 border border-surface-container/40"
+              className={`${i >= 2 ? 'hidden lg:flex' : 'flex'} w-full p-2 lg:py-5 rounded-lg bg-white flex-row lg:flex-col items-center gap-2 lg:gap-0 text-left lg:text-center cursor-pointer hover:border-primary transition-all active:scale-95 border border-[#cfd8e3]`}
             >
-              <div className="w-12 h-12 rounded-full bg-surface-container flex items-center justify-center text-primary mb-2">
-                <span className="material-symbols-outlined text-[24px]">{spec.icon}</span>
+              <div className="w-9 h-9 lg:w-12 lg:h-12 shrink-0 rounded-full bg-[#eaf2fd] flex items-center justify-center text-[#0a5fc0] lg:mb-2">
+                <span className="material-symbols-outlined text-[20px]">{spec.icon}</span>
               </div>
-              <span className="font-label-md text-label-md text-on-surface font-semibold truncate w-full">
-                {spec.label}
-              </span>
-              <span className="font-label-sm text-[11px] text-primary font-bold mt-1.5">
-                View doctors
+              <span className="min-w-0 flex-1 lg:w-full flex flex-col">
+                <span className="text-[12px] text-on-surface font-semibold truncate">{spec.label}</span>
+                <span className="text-[11px] text-[#0a5fc0] font-semibold lg:mt-1.5">View doctors</span>
               </span>
             </Link>
           ))}
         </div>
+              </div>
       </section>
 
       {/* Popular Medicines / Daily Health Essentials */}
-      <section className="px-margin pt-space-lg lg:px-0 lg:pt-12">
-        <div className="flex items-center justify-between mb-space-sm">
+      <section className="px-margin pt-4 lg:px-0 lg:pt-12">
+        <div className="rounded-lg border border-[#cfd8e3] border-t-[3px] border-t-[#2f9e2b] bg-white py-2.5 lg:p-5">
+        <div className="flex items-center justify-between mb-2 px-3 lg:px-0">
           <div>
-            <h3 className="font-headline-sm text-headline-sm text-on-surface font-bold">
+            <h3 className="text-[15px] text-on-surface font-bold">
               Pharmacy Essentials
             </h3>
             <p className="font-body-sm text-[12px] text-on-surface-variant">
@@ -397,32 +201,32 @@ export const HomePage = () => {
           </div>
           <button
             onClick={() => goTo('pharmacy')}
-            className="font-label-md text-label-md text-primary font-semibold"
+            className="text-[13px] text-[#0a5fc0] font-semibold whitespace-nowrap shrink-0 ml-2"
           >
             View Store
           </button>
         </div>
 
-        <div className="grid grid-cols-3 md:grid-cols-5 gap-space-sm lg:gap-5">
+        <div className="grid grid-cols-2 gap-2.5 px-3 md:px-0 md:grid-cols-5 lg:gap-5">
           {pharmacyProducts.slice(0, 5).map((med, idx) => {
             const qty = cart[med.id] || 0;
             return (
               <div
                 key={med.id}
-                className={`rounded-2xl bg-surface-container-lowest p-space-sm lg:p-4 shadow-sm flex-col justify-between border border-surface-container/60 hover:shadow-md transition-shadow ${idx >= 3 ? 'hidden md:flex' : 'flex'}`}
+                className={`rounded-lg bg-white p-1.5 lg:p-4 flex-col justify-between border border-[#cfd8e3] hover:border-primary transition-colors min-w-0 ${idx >= 2 ? 'hidden md:flex' : 'flex'}`}
               >
-                <div className="w-full h-20 lg:h-32 rounded-xl bg-surface-container flex items-center justify-center p-2 mb-2">
-                  <img className="h-full object-contain" src={med.image} alt={med.name} />
+                <div className="w-full h-11 lg:h-32 rounded-md bg-[#eaf2fd] overflow-hidden mb-1.5">
+                  <img className="w-full h-full object-cover" src={med.image} alt={med.name} />
                 </div>
                 <div>
-                  <span className="font-label-sm text-[10px] text-tertiary uppercase font-bold">
+                  <span className="font-label-sm text-[10px] text-tertiary uppercase font-bold truncate block">
                     {med.pack}
                   </span>
-                  <h5 className="font-label-md text-label-md text-on-surface font-bold truncate">
+                  <h5 className="text-[12px] text-on-surface font-semibold truncate">
                     {med.name}
                   </h5>
-                  <div className="flex items-center justify-between mt-1">
-                    <span className="font-label-md text-label-md text-on-surface font-bold">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12px] text-on-surface font-bold">
                       ₹{med.price}
                     </span>
                     <span className="font-label-sm text-[10px] line-through text-outline">
@@ -432,7 +236,7 @@ export const HomePage = () => {
                 </div>
 
                 {qty > 0 ? (
-                  <div className="mt-2 w-full h-8 rounded-lg bg-primary text-on-primary font-label-sm text-label-sm font-bold flex items-center justify-between px-1">
+                  <div className="mt-1 w-full h-6 rounded-md bg-primary text-on-primary text-[12px] font-bold flex items-center justify-between px-1">
                     <button
                       type="button"
                       onClick={() => updateCartQuantity(med.id, -1)}
@@ -453,7 +257,7 @@ export const HomePage = () => {
                   <button
                     type="button"
                     onClick={() => updateCartQuantity(med.id, 1)}
-                    className="mt-2 w-full h-8 rounded-lg bg-surface-container text-primary font-label-sm text-label-sm font-bold flex items-center justify-center gap-1 active:bg-primary active:text-on-primary transition-colors"
+                    className="mt-1 w-full h-6 rounded-md bg-[#eaf6e8] text-[#2f8f2a] text-[12px] font-bold flex items-center justify-center gap-1 active:bg-[#2f8f2a] active:text-white transition-colors"
                   >
                     <span className="material-symbols-outlined text-[14px]">add</span>
                     <span>Add</span>
@@ -463,34 +267,7 @@ export const HomePage = () => {
             );
           })}
         </div>
-      </section>
-
-      {/* Daily Health Tip & Article */}
-      <section className="px-margin pt-space-lg mb-space-md lg:px-0 lg:pt-12 lg:mb-0">
-        <div
-          onClick={() => showToast('Health articles are coming in a later update', 'info')}
-          className="rounded-2xl bg-surface-container-lowest p-space-md shadow-sm flex gap-space-md items-center cursor-pointer hover:shadow-md transition-shadow border border-surface-container/60"
-        >
-          <div className="flex flex-col flex-1 min-w-0">
-            <div className="flex items-center gap-1 text-primary font-label-sm text-[11px] font-semibold mb-1">
-              <span className="material-symbols-outlined text-[14px]">lightbulb</span>
-              <span>HEALTH TIP</span>
-            </div>
-            <h4 className="font-label-lg text-label-lg text-on-surface font-bold leading-snug">
-              5 simple ways to manage seasonal allergy flare-ups
-            </h4>
-            <p className="font-body-sm text-[12px] text-on-surface-variant mt-1 line-clamp-2">
-              Sample content — not yet medically reviewed
-            </p>
-          </div>
-          <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0 shadow-inner">
-            <img
-              className="w-full h-full object-cover"
-              alt="Woman drinking herbal tea"
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuDAduTrmOYV22Y0xj3dSnQNl8-jJqwbYaM7IgZT4j81BWXeRerADeivGcTonv9KCTBuzG_LYIOX4aGA8Yo-GehDnUgvqWS06MTxbbISZ0xaotzjLl1YAdDyom6u60y_v-3LATM9PA72odnO9KPoxRNu9-RabPaCBb89EhiQBpJ6I-ToonNibEjO1kJEQPU5WC05utLalS3_KVmBKnSg1biFN2JLdZByQTeb73MvQrM"
-            />
-          </div>
-        </div>
+              </div>
       </section>
     </div>
   );

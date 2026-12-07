@@ -115,7 +115,7 @@ export const AuthProvider = ({ children }) => {
   );
 
   const register = useCallback(
-    async (details) => startSession(await authApi.register(details), (n) => `Welcome to CuraHealth, ${n}!`),
+    async (details) => startSession(await authApi.register(details), (n) => `Welcome to Foster Healthcare, ${n}!`),
     [startSession]
   );
 

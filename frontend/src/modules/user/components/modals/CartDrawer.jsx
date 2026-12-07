@@ -1,58 +1,22 @@
-import React, { useRef, useState } from 'react';
+import React from 'react';
 import { useNavigate } from 'react-router';
-import { useAuth, useCart, usePatient, useUi } from '../../context/contexts';
+import { useCart, useUi } from '../../context/contexts';
 import { useBodyScrollLock } from '../../../../hooks/useBodyScrollLock';
-import { ordersApi, newIdempotencyKey, errorMessage } from '../../services/api';
-import { refreshUserData, useAddresses } from '../../hooks/queries';
-import { AddressField } from '../common/AddressField';
-import { orderPath } from '../../paths';
+import { USER_PATHS } from '../../paths';
 
 export const CartDrawer = () => {
   const navigate = useNavigate();
-  const { isCartDrawerOpen, setIsCartDrawerOpen, showToast } = useUi();
-  const { user } = useAuth();
-  const { profile, selectedPatient } = usePatient();
-  const { data: savedAddresses = [] } = useAddresses();
-  const { cartItems, cartCount, cartTotal, cartSavings, updateCartQuantity, clearCart } = useCart();
-
-  const [placingOrder, setPlacingOrder] = useState(false);
-  const [orderError, setOrderError] = useState('');
-  const [addressOverride, setAddressOverride] = useState(null);
-  // One key per checkout attempt, so a double tap can't create two orders.
-  const idempotencyKey = useRef(null);
+  const { isCartDrawerOpen, setIsCartDrawerOpen } = useUi();
+  const { cartItems, cartCount, cartTotal, cartSavings, updateCartQuantity } = useCart();
 
   useBodyScrollLock(isCartDrawerOpen);
 
   if (!isCartDrawerOpen) return null;
 
-  const address = addressOverride ?? profile?.address ?? '';
-
-  const handleCheckout = async () => {
-    if (!address) {
-      setOrderError('Add a delivery address to place your order.');
-      return;
-    }
-    setPlacingOrder(true);
-    setOrderError('');
-    idempotencyKey.current ??= newIdempotencyKey();
-    try {
-      const order = await ordersApi.create({
-        items: cartItems.map(({ product, qty }) => ({ productId: product.id, qty })),
-        address,
-        memberId: selectedPatient.id,
-        idempotencyKey: idempotencyKey.current
-      });
-      idempotencyKey.current = null;
-      refreshUserData(user.id, 'order');
-      clearCart();
-      setIsCartDrawerOpen(false);
-      showToast(`Order ${order.id} placed. No payment was taken (test mode).`);
-      navigate(orderPath(order.id));
-    } catch (err) {
-      setOrderError(errorMessage(err, 'Could not place your order. Please try again.'));
-    } finally {
-      setPlacingOrder(false);
-    }
+  const needsRx = cartItems.some(({ product }) => product.requiresRx);
+  const handleCheckout = () => {
+    setIsCartDrawerOpen(false);
+    navigate(USER_PATHS.pharmacyCheckout);
   };
 
   return (
@@ -98,19 +62,6 @@ export const CartDrawer = () => {
             </div>
           ) : (
             <>
-              {/* Delivery address */}
-              <div className="p-3 rounded-2xl bg-surface-container-low">
-                <AddressField
-                  label="Delivery address"
-                  value={address}
-                  saved={savedAddresses}
-                  onChange={(value) => {
-                    setAddressOverride(value);
-                    setOrderError('');
-                  }}
-                />
-              </div>
-
               {/* Items List */}
               <div className="flex flex-col gap-2">
                 <span className="font-label-md text-xs font-bold text-secondary uppercase tracking-wider">
@@ -122,11 +73,12 @@ export const CartDrawer = () => {
                     className="p-3 rounded-2xl bg-surface-container-lowest border border-surface-container flex items-center justify-between gap-3 shadow-sm"
                   >
                     <div className="w-14 h-14 rounded-xl bg-surface-container-low p-1 shrink-0 flex items-center justify-center">
-                      <img src={product.image} alt="" className="w-full h-full object-contain" />
+                      {product.image ? <img src={product.image} alt="" className="w-full h-full object-contain" /> : <span className="material-symbols-outlined text-outline">medication</span>}
                     </div>
                     <div className="flex-1 min-w-0">
                       <h4 className="font-label-md text-sm font-bold text-on-surface truncate">{product.name}</h4>
                       <p className="text-xs text-secondary">{product.pack}</p>
+                      {product.requiresRx && <p className="text-[11px] font-bold text-[#93000a]">Prescription required</p>}
                       <div className="flex items-center gap-1.5 mt-1">
                         <span className="font-bold text-primary text-sm">₹{(product.price * qty).toFixed(2)}</span>
                         <span className="text-[11px] line-through text-outline">₹{(product.mrp * qty).toFixed(2)}</span>
@@ -178,16 +130,11 @@ export const CartDrawer = () => {
                   <span className="text-primary text-base">₹{cartTotal.toFixed(2)}</span>
                 </div>
                 <p className="text-[11px] text-on-surface-variant">
-                  Test mode: no payment is taken and no pharmacy receives this order. Delivery charges will be shown when
-                  delivery is available.
+                  Prices shown are indicative. You choose a pharmacy at checkout, where the final price, delivery fee and GST are shown.
                 </p>
               </div>
 
-              {orderError && (
-                <p role="alert" className="text-[13px] text-error font-medium">
-                  {orderError}
-                </p>
-              )}
+              {needsRx && <p role="status" className="text-[13px] font-medium text-[#8a5a00]">Some medicines need a prescription. You attach one at checkout.</p>}
             </>
           )}
         </div>
@@ -201,21 +148,11 @@ export const CartDrawer = () => {
             </div>
             <button
               type="button"
-              disabled={placingOrder}
               onClick={handleCheckout}
-              className="flex-1 max-w-[220px] h-12 rounded-full bg-primary text-on-primary font-label-lg font-bold flex items-center justify-center gap-2 shadow-md active:scale-95 transition-all hover:bg-primary-container disabled:opacity-80"
+              className="flex-1 max-w-[220px] h-12 rounded-full bg-primary text-on-primary font-label-lg font-bold flex items-center justify-center gap-2 shadow-md active:scale-95 transition-all hover:bg-primary-container"
             >
-              {placingOrder ? (
-                <>
-                  <span className="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
-                  <span>Placing order...</span>
-                </>
-              ) : (
-                <>
-                  <span>Place Order</span>
-                  <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-                </>
-              )}
+              <span>Checkout</span>
+              <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
             </button>
           </div>
         )}

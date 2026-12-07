@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 
 /** Page wrapper used by the account pages: padding that matches other pages, plus a desktop heading. */
 export const PageShell = ({ title, subtitle, back, children, wide = false }) => (
-  <div className={`flex flex-col w-full px-4 pt-4 pb-28 lg:px-0 lg:pt-8 lg:pb-12 ${wide ? '' : 'lg:max-w-3xl'}`}>
+  <div className={`flex flex-col w-full px-margin pt-3 pb-28 lg:px-0 lg:pt-8 lg:pb-12 ${wide ? '' : 'lg:max-w-3xl'}`}>
     <div className="hidden lg:block mb-6">
       {back && (
         <Link to={back.to} className="text-[13px] font-semibold text-primary hover:underline flex items-center gap-1 mb-2">
@@ -19,10 +19,10 @@ export const PageShell = ({ title, subtitle, back, children, wide = false }) => 
 );
 
 export const Card = ({ title, children, action, className = '' }) => (
-  <section className={`bg-surface-container-lowest rounded-2xl border border-surface-container p-4 ${className}`}>
+  <section className={`bg-white rounded-lg border border-[#cfd8e3] p-3.5 ${className}`}>
     {(title || action) && (
-      <div className="flex items-center justify-between gap-2 mb-3">
-        {title && <h2 className="text-[15px] font-bold text-on-surface">{title}</h2>}
+      <div className="flex items-center justify-between gap-2 mb-2.5">
+        {title && <h2 className="text-[14px] font-bold text-on-surface">{title}</h2>}
         {action}
       </div>
     )}
@@ -47,9 +47,9 @@ export const PrimaryButton = ({ children, loading, loadingText = 'Saving...', ty
     type={type}
     onClick={onClick}
     disabled={loading || disabled}
-    className={`h-11 px-5 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-70 ${
+    className={`h-10 px-5 rounded-lg text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-70 ${
       variant === 'primary'
-        ? 'bg-primary text-on-primary hover:bg-[#005a54]'
+        ? 'bg-[#0a5fc0] text-white hover:bg-[#084f9f]'
         : variant === 'danger'
           ? 'bg-error text-white hover:opacity-90'
           : 'bg-surface-container text-on-surface hover:bg-surface-container-high'

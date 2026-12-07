@@ -54,8 +54,8 @@ export const ForgotPasswordPage = () => {
   return (
     <div className="flex flex-col gap-4">
       <div className="mb-2">
-        <h1 className="text-2xl lg:text-[28px] leading-tight font-bold tracking-tight text-on-surface">Reset your password</h1>
-        <p className="text-[15px] text-on-surface-variant mt-1.5">
+        <h1 className="text-center text-[20px] lg:text-[26px] leading-tight font-bold tracking-tight text-on-surface">Reset your password</h1>
+        <p className="text-center text-[13px] text-on-surface-variant mt-1">
           {sent ? 'Enter the code and choose a new password.' : "We'll send a code to your registered mobile number."}
         </p>
       </div>

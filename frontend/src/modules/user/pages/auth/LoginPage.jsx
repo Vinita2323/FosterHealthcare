@@ -1,45 +1,19 @@
 import React, { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
-import { USER_PATHS, fromPath } from '../../paths';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { USER_PATHS } from '../../paths';
 import { useAuth } from '../../context/contexts';
 import { DEMO_ACCOUNT } from '../../services/authService';
 import { API_ADAPTER, authApi, errorMessage } from '../../services/api';
 import { toChallenge } from '../../utils/otp';
 import { FormField, SubmitButton, FormAlert } from '../../components/auth/FormField';
 
-const validatePassword = ({ identifier, password }) => {
-  const errors = {};
-  const id = identifier.trim();
-  if (!id) {
-    errors.identifier = 'Enter your email or mobile number.';
-  } else if (!id.includes('@') && id.replace(/\D/g, '').length < 10) {
-    errors.identifier = 'Enter a valid email or 10-digit mobile number.';
-  }
-  if (!password) errors.password = 'Enter your password.';
-  return errors;
-};
-
-const TabButton = ({ active, onClick, children }) => (
-  <button
-    type="button"
-    role="tab"
-    aria-selected={active}
-    onClick={onClick}
-    className={`flex-1 h-10 rounded-lg text-sm font-semibold transition-colors ${
-      active ? 'bg-white text-primary shadow-sm' : 'text-on-surface-variant hover:text-on-surface'
-    }`}
-  >
-    {children}
-  </button>
-);
-
 export const LoginPage = () => {
-  const { login, sessionExpired } = useAuth();
+  const { sessionExpired } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = fromPath(location);
-  const [mode, setMode] = useState('otp');
-  const [form, setForm] = useState({ phone: '', identifier: '', password: '' });
+  const [params] = useSearchParams();
+  // Demo helper (mock mode only): open /user/login?demo=1 to have the demo account's number filled in.
+  const [form, setForm] = useState({ phone: API_ADAPTER === 'mock' && params.get('demo') === '1' ? DEMO_ACCOUNT.phone : '' });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -68,39 +42,11 @@ export const LoginPage = () => {
     }
   };
 
-  const loginWithPassword = async (e) => {
-    e.preventDefault();
-    const nextErrors = validatePassword(form);
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length) return;
-
-    setLoading(true);
-    try {
-      await login({ identifier: form.identifier, password: form.password });
-      navigate(from, { replace: true });
-    } catch (err) {
-      setFormError(errorMessage(err, 'Could not log in. Please try again.'));
-      setLoading(false);
-    }
-  };
-
-  const fillDemo = () => {
-    setForm({ phone: DEMO_ACCOUNT.phone, identifier: DEMO_ACCOUNT.phone, password: DEMO_ACCOUNT.password });
-    setErrors({});
-    setFormError('');
-  };
-
-  const switchMode = (next) => {
-    setMode(next);
-    setErrors({});
-    setFormError('');
-  };
-
   return (
-    <div className="flex flex-col gap-4">
-      <div className="mb-2">
-        <h1 className="text-2xl lg:text-[28px] leading-tight font-bold tracking-tight text-on-surface">Log in to your account</h1>
-        <p className="text-[15px] text-on-surface-variant mt-1.5">Welcome back! Please enter your details.</p>
+    <div className="flex flex-col gap-3">
+      <div className="text-center">
+        <h1 className="text-[20px] lg:text-[26px] leading-tight font-bold tracking-tight text-on-surface">Log in to your account</h1>
+        <p className="text-[13px] text-on-surface-variant mt-1">Welcome back! Please enter your details.</p>
       </div>
 
       {sessionExpired && (
@@ -118,15 +64,9 @@ export const LoginPage = () => {
         </div>
       )}
 
-      <div role="tablist" aria-label="Log in method" className="flex gap-1 p-1 rounded-xl bg-surface-container">
-        <TabButton active={mode === 'otp'} onClick={() => switchMode('otp')}>Mobile + OTP</TabButton>
-        <TabButton active={mode === 'password'} onClick={() => switchMode('password')}>Password</TabButton>
-      </div>
-
       <FormAlert message={formError} />
 
-      {mode === 'otp' ? (
-        <form onSubmit={sendCode} noValidate className="flex flex-col gap-4">
+      <form onSubmit={sendCode} noValidate className="flex flex-col gap-3">
           <FormField
             id="phone"
             label="Mobile number"
@@ -147,52 +87,8 @@ export const LoginPage = () => {
             Send code
           </SubmitButton>
         </form>
-      ) : (
-        <form onSubmit={loginWithPassword} noValidate className="flex flex-col gap-4">
-          <FormField
-            id="identifier"
-            label="Email or mobile number"
-            icon="person"
-            value={form.identifier}
-            onChange={setField('identifier')}
-            error={errors.identifier}
-            autoComplete="username"
-            placeholder="Enter email or mobile number"
-            autoFocus
-          />
-          <FormField
-            id="password"
-            label="Password"
-            icon="lock"
-            type="password"
-            value={form.password}
-            onChange={setField('password')}
-            error={errors.password}
-            autoComplete="current-password"
-            placeholder="Enter your password"
-            labelAction={
-              <Link to={USER_PATHS.forgotPassword} className="text-[13px] font-semibold text-primary hover:underline">
-                Forgot password?
-              </Link>
-            }
-          />
-          <SubmitButton loading={loading} loadingText="Logging in...">
-            Log In
-          </SubmitButton>
-        </form>
-      )}
 
-      {API_ADAPTER === 'mock' && (
-        <button
-          type="button"
-          onClick={fillDemo}
-          className="w-full h-11 rounded-xl border border-[#d5dde3] bg-white text-sm font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors"
-        >
-          Fill in demo account
-        </button>
-      )}
-
-      <p className="text-sm text-center text-on-surface-variant pt-2">
+      <p className="text-[13px] text-center text-on-surface-variant">
         Don&apos;t have an account?{' '}
         <Link to={USER_PATHS.register} state={location.state} className="font-semibold text-primary hover:underline">
           Sign up

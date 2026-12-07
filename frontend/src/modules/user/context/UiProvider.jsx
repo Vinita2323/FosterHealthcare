@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { USER_PATHS } from '../paths';
+import { USER_PATHS, doctorPath, consultationPath } from '../paths';
 import { UiContext } from './contexts';
 
 const DEFAULT_LOCATION = 'Indiranagar, Bengaluru';
@@ -11,11 +11,6 @@ export const UiProvider = ({ children }) => {
   const [activeLocation, setActiveLocation] = useState(DEFAULT_LOCATION);
 
   // Modals
-  const [selectedDoctorForBooking, setSelectedDoctorForBooking] = useState(null);
-  const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
-  const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
-  const [activeVideoAppointment, setActiveVideoAppointment] = useState(null);
-  const [isSosModalOpen, setIsSosModalOpen] = useState(false);
   const [isPrescriptionModalOpen, setIsPrescriptionModalOpen] = useState(false);
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
 
@@ -32,25 +27,20 @@ export const UiProvider = ({ children }) => {
   /** Navigate to a user page by key (see USER_PATHS), e.g. goTo('pharmacy'). */
   const goTo = useCallback((page) => navigate(USER_PATHS[page] ?? page), [navigate]);
 
+  /** Booking now happens on full pages, not a pop-up. */
   const openDoctorBooking = useCallback((doctor) => {
-    if (!doctor) return;
-    setSelectedDoctorForBooking(doctor);
-    setIsBookingModalOpen(true);
-  }, []);
+    if (doctor?.id) navigate(doctorPath(doctor.id));
+  }, [navigate]);
+
+  /** The emergency screen is a page, so it can be bookmarked and works the same everywhere. */
+  const openEmergency = useCallback(() => navigate(USER_PATHS.emergency), [navigate]);
 
   const joinVideoRoom = useCallback((appointment) => {
-    if (!appointment) return;
-    setActiveVideoAppointment(appointment);
-    setIsVideoModalOpen(true);
-  }, []);
+    if (appointment?.id) navigate(consultationPath(appointment.id));
+  }, [navigate]);
 
   /** Close everything and forget per-user UI state (used on logout). */
   const resetUi = useCallback(() => {
-    setIsBookingModalOpen(false);
-    setSelectedDoctorForBooking(null);
-    setIsVideoModalOpen(false);
-    setActiveVideoAppointment(null);
-    setIsSosModalOpen(false);
     setIsPrescriptionModalOpen(false);
     setIsCartDrawerOpen(false);
     setActiveLocation(DEFAULT_LOCATION);
@@ -63,16 +53,9 @@ export const UiProvider = ({ children }) => {
       setActiveLocation,
       toast,
       showToast,
-      selectedDoctorForBooking,
-      isBookingModalOpen,
-      setIsBookingModalOpen,
       openDoctorBooking,
-      isVideoModalOpen,
-      setIsVideoModalOpen,
-      activeVideoAppointment,
       joinVideoRoom,
-      isSosModalOpen,
-      setIsSosModalOpen,
+      openEmergency,
       isPrescriptionModalOpen,
       setIsPrescriptionModalOpen,
       isCartDrawerOpen,
@@ -84,13 +67,9 @@ export const UiProvider = ({ children }) => {
       activeLocation,
       toast,
       showToast,
-      selectedDoctorForBooking,
-      isBookingModalOpen,
       openDoctorBooking,
-      isVideoModalOpen,
-      activeVideoAppointment,
       joinVideoRoom,
-      isSosModalOpen,
+      openEmergency,
       isPrescriptionModalOpen,
       isCartDrawerOpen,
       resetUi

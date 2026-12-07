@@ -126,20 +126,13 @@ export const MemberFilter = ({ value, onChange }) => {
   if (family.length < 2) return null;
   const chips = [{ id: 'all', label: 'Everyone' }, ...family.map((m) => ({ id: m.id, label: shortName(m, profile.name) }))];
   return (
-    <div role="group" aria-label="Filter by family member" className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-      {chips.map((c) => (
-        <button
-          key={c.id}
-          type="button"
-          aria-pressed={value === c.id}
-          onClick={() => onChange(c.id)}
-          className={`h-8 px-3.5 rounded-full text-[13px] font-semibold whitespace-nowrap border transition-colors ${
-            value === c.id ? 'bg-primary text-on-primary border-primary' : 'bg-surface-container-lowest text-on-surface-variant border-surface-container hover:bg-surface-container'
-          }`}
-        >
-          {c.label}
-        </button>
-      ))}
-    </div>
+    <select
+      aria-label="Filter by family member"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="h-9 w-full md:w-60 rounded-lg border border-[#cfd8e3] bg-white px-3 text-[13px] text-on-surface outline-none focus:border-[#0a5fc0]"
+    >
+      {chips.map((c) => <option key={c.id} value={c.id}>{c.id === 'all' ? 'Everyone' : c.label}</option>)}
+    </select>
   );
 };

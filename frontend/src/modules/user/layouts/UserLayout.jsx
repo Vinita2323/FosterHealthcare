@@ -5,10 +5,7 @@ import { USER_PATHS, getPageMeta } from '../paths';
 import { BrandLogo } from '../../../components/common/BrandLogo';
 import { Header } from '../components/layout/Header';
 import { BottomNav } from '../components/layout/BottomNav';
-import { DoctorBookingSheet } from '../components/modals/DoctorBookingSheet';
 import { CartDrawer } from '../components/modals/CartDrawer';
-import { VideoRoomModal } from '../components/modals/VideoRoomModal';
-import { EmergencySosModal } from '../components/modals/EmergencySosModal';
 import { PrescriptionModal } from '../components/modals/PrescriptionModal';
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -22,6 +19,7 @@ const CURRENT_YEAR = new Date().getFullYear();
 export const UserLayout = () => {
   const { pathname } = useLocation();
   const meta = getPageMeta(pathname) ?? { title: 'Page not found' };
+  const isHome = pathname.replace(/\/+$/, '') === USER_PATHS.home;
 
   // New page: start at the top and update the browser tab title.
   useEffect(() => {
@@ -29,12 +27,12 @@ export const UserLayout = () => {
   }, [pathname]);
 
   useEffect(() => {
-    document.title = `${meta.title} | CuraHealth`;
+    document.title = `${meta.title} | Foster Healthcare`;
   }, [meta.title]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-surface text-on-surface antialiased">
-      <Header showBack={!!meta.showBack} title={meta.mobileTitle ? meta.title : null} />
+    <div className={`min-h-screen flex flex-col text-on-surface antialiased bg-white`}>
+      <Header showBack={!!meta.showBack} title={meta.mobileTitle ? meta.title : null} soft={isHome} />
 
       <main className="flex-1 w-full max-w-7xl mx-auto lg:px-6 flex flex-col relative">
         <Outlet />
@@ -45,10 +43,7 @@ export const UserLayout = () => {
       <Toast />
 
       {/* Global modals */}
-      <DoctorBookingSheet />
       <CartDrawer />
-      <VideoRoomModal />
-      <EmergencySosModal />
       <PrescriptionModal />
     </div>
   );
@@ -85,7 +80,10 @@ const FOOTER_COLUMNS = [
     links: [
       { label: 'Consult a Doctor', to: USER_PATHS.doctors },
       { label: 'Order Medicines', to: USER_PATHS.pharmacy },
-      { label: 'Book Lab Tests', to: USER_PATHS.labs }
+      { label: 'Book Lab Tests', to: USER_PATHS.labs },
+      { label: 'Hospitals', to: USER_PATHS.hospitals },
+      { label: 'Seva Healthcare', to: USER_PATHS.seva },
+      { label: 'Government Schemes', to: USER_PATHS.schemes }
     ]
   },
   {
@@ -99,7 +97,7 @@ const FOOTER_COLUMNS = [
 ];
 
 const SiteFooter = () => {
-  const { setIsSosModalOpen } = useUi();
+  const { openEmergency } = useUi();
 
   return (
     <footer className="hidden lg:block mt-16 bg-inverse-surface text-inverse-on-surface">
@@ -126,7 +124,7 @@ const SiteFooter = () => {
             {col.title === 'Services' && (
               <button
                 type="button"
-                onClick={() => setIsSosModalOpen(true)}
+                onClick={() => openEmergency()}
                 className="text-left text-sm text-white/70 hover:text-white transition-colors"
               >
                 Emergency SOS
@@ -137,7 +135,7 @@ const SiteFooter = () => {
       </div>
       <div className="border-t border-white/10">
         <div className="max-w-7xl mx-auto px-10 py-5 flex items-center justify-between text-xs text-white/50">
-          <span>© {CURRENT_YEAR} CuraHealth. All rights reserved.</span>
+          <span>© {CURRENT_YEAR} Foster Healthcare. All rights reserved.</span>
           <span>Prototype — not for real medical use</span>
         </div>
       </div>

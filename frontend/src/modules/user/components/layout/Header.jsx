@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router';
+import { useNotifications } from '../../hooks/queries';
 import { useCart, usePatient, useUi } from '../../context/contexts';
 import { USER_PATHS } from '../../paths';
 import { BrandLogo } from '../../../../components/common/BrandLogo';
@@ -45,7 +46,7 @@ const LocationPicker = ({ variant = 'mobile' }) => {
         className={
           variant === 'desktop'
             ? 'flex items-center gap-1.5 h-10 px-3 rounded-full bg-surface-container-low hover:bg-surface-container text-left transition-colors max-w-[150px] xl:max-w-[220px] shrink-0'
-            : 'flex items-center gap-0.5 text-left group min-h-[22px] max-w-full'
+            : 'flex items-center gap-0.5 text-left group min-h-[16px] max-w-full'
         }
       >
         <span className="material-symbols-outlined text-[16px] text-primary shrink-0">location_on</span>
@@ -104,8 +105,8 @@ const IconButton = ({ label, icon, onClick, children }) => (
   </button>
 );
 
-export const Header = ({ showBack = false, title = null }) => {
-  const { showToast, setIsCartDrawerOpen, setIsSosModalOpen } = useUi();
+export const Header = ({ showBack = false, title = null, soft = false }) => {
+  const { setIsCartDrawerOpen, openEmergency } = useUi();
   const { profile: user, family } = usePatient();
   const { cartCount } = useCart();
   const navigate = useNavigate();
@@ -122,8 +123,8 @@ export const Header = ({ showBack = false, title = null }) => {
       to={USER_PATHS.profile}
       aria-label="My profile"
       className={({ isActive }) =>
-        `w-10 h-10 rounded-full flex items-center justify-center p-0.5 transition-all active:scale-95 ${
-          isActive ? 'ring-2 ring-primary' : 'hover:ring-2 hover:ring-primary/30'
+        `w-10 h-10 rounded-full flex items-center justify-center p-0.5 transition-all active:scale-95 ring-2 ring-white shadow-sm ${
+          isActive ? 'ring-primary' : 'hover:ring-primary/30'
         }`
       }
     >
@@ -131,32 +132,43 @@ export const Header = ({ showBack = false, title = null }) => {
     </NavLink>
   );
 
+  const { data: notifications = [], reload: reloadNotifications } = useNotifications();
+  // New reminders and confirmations can arrive at any time, so check again whenever the user moves to another page.
+  useEffect(() => { reloadNotifications(); }, [location.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  const unread = notifications.filter((n) => !n.read).length;
   const notificationButton = (
-    <IconButton
-      label="Notifications"
-      icon="notifications"
-      onClick={() => showToast('Notifications are coming in a later update', 'info')}
-    />
+    <Link
+      to={USER_PATHS.notifications}
+      aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+      className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-95 transition-all relative ${title ? 'max-lg:text-white max-lg:hover:bg-white/15 lg:text-on-surface-variant lg:hover:bg-surface-container' : 'text-on-surface-variant hover:bg-surface-container'}`}
+    >
+      <span className="material-symbols-outlined text-[24px]">notifications</span>
+      {unread > 0 && (
+        <span className="absolute top-0.5 right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-error text-white text-[10px] leading-[18px] text-center font-bold ring-2 ring-white">
+          {unread > 9 ? '9+' : unread}
+        </span>
+      )}
+    </Link>
   );
 
   return (
-    <header className="sticky top-0 inset-x-0 z-40 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(8,29,44,0.06)] pt-safe lg:pt-0">
+    <header className={`sticky top-0 inset-x-0 z-40 pt-safe lg:pt-0 lg:bg-white lg:backdrop-blur-xl lg:shadow-[0_1px_8px_rgba(8,29,44,0.06)] ${title ? 'max-lg:bg-[#0a5fc0] bg-white' : soft ? 'bg-white border-b border-surface-container' : 'bg-white shadow-[0_1px_8px_rgba(8,29,44,0.06)]'}`}>
       {/* ---------- Mobile / tablet header ---------- */}
-      <div className="lg:hidden h-16 px-4 md:px-6 flex items-center justify-between gap-2">
+      <div className="lg:hidden h-12 px-4 md:px-6 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           {showBack && (
             <button
               aria-label="Go back"
               type="button"
               onClick={goBack}
-              className="w-10 h-10 -ml-1 rounded-full flex items-center justify-center text-on-surface hover:bg-surface-container active:scale-90 transition-all shrink-0"
+              className="w-10 h-10 -ml-1 rounded-full flex items-center justify-center text-white hover:bg-white/15 active:scale-90 transition-all shrink-0"
             >
               <span className="material-symbols-outlined text-[24px]">arrow_back</span>
             </button>
           )}
 
           {title ? (
-            <h1 className="font-headline-sm text-headline-sm text-on-surface font-semibold tracking-tight truncate">
+            <h1 className="font-headline-sm text-headline-sm text-white font-semibold tracking-tight truncate">
               {title}
             </h1>
           ) : (
@@ -165,9 +177,9 @@ export const Header = ({ showBack = false, title = null }) => {
               <div className="flex flex-col min-w-0">
                 <NavLink
                   to={USER_PATHS.home}
-                  className="text-[18px] leading-tight font-extrabold tracking-tight text-primary"
+                  className="text-[15px] leading-tight font-extrabold tracking-tight text-[#2f8f2a]"
                 >
-                  Cura<span className="text-on-surface">Health</span>
+                  Foster <span className="text-on-surface">Healthcare</span>
                 </NavLink>
                 <LocationPicker />
               </div>
@@ -176,8 +188,16 @@ export const Header = ({ showBack = false, title = null }) => {
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          {!title && (
+            <Link
+              to={USER_PATHS.search}
+              aria-label="Search"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-on-surface hover:bg-surface-container active:scale-95 transition-all"
+            >
+              <span className="material-symbols-outlined text-[22px]">search</span>
+            </Link>
+          )}
           {notificationButton}
-          {avatarButton}
         </div>
       </div>
 
@@ -213,7 +233,7 @@ export const Header = ({ showBack = false, title = null }) => {
           )}
           <button
             type="button"
-            onClick={() => setIsSosModalOpen(true)}
+            onClick={() => openEmergency()}
             aria-label="Emergency SOS"
             className="h-10 px-3 xl:px-4 mr-1 rounded-full bg-error-container text-error font-bold text-sm flex items-center gap-1.5 hover:opacity-90 transition-opacity"
           >
@@ -234,11 +254,6 @@ export const Header = ({ showBack = false, title = null }) => {
           {avatarButton}
         </div>
       </div>
-      {family.length > 1 && (
-        <div className="2xl:hidden border-t border-surface-container/60">
-          <MemberSwitcher variant="bar" />
-        </div>
-      )}
     </header>
   );
 };

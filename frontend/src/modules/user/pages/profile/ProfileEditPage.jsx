@@ -86,6 +86,7 @@ export const ProfileEditPage = () => {
     bloodGroup: profile.bloodGroup || '',
     email: profile.email || '',
     language: profile.language || 'English',
+    abhaNumber: user.abhaNumber || '',
     insuranceProvider: profile.insurance?.provider || '',
     insurancePolicy: profile.insurance?.policyNumber || ''
   });
@@ -131,6 +132,7 @@ export const ProfileEditPage = () => {
         bloodGroup: form.bloodGroup || null,
         email: form.email.trim() || null,
         language: form.language,
+        abhaNumber: form.abhaNumber.trim() || null,
         insurance: form.insuranceProvider.trim()
           ? { provider: form.insuranceProvider, policyNumber: form.insurancePolicy }
           : null
@@ -164,6 +166,13 @@ export const ProfileEditPage = () => {
                 <SelectField id="language" label="Preferred language" icon="translate" value={form.language} onChange={setField('language')} options={LANGUAGES} placeholder="English" hint="App text is English only for now." />
               </div>
               <FormField id="email" label="Email (optional)" icon="mail" type="email" value={form.email} onChange={setField('email')} error={errors.email} autoComplete="email" inputMode="email" />
+            </div>
+          </Card>
+
+          <Card title="ABHA (optional)">
+            <div className="flex flex-col gap-4">
+              <p className="text-[12px] text-on-surface-variant">Entered by you – not verified. Linking with the official ABDM service is not available yet (it needs official ABDM integration). Leave empty to remove it.</p>
+              <FormField id="abhaNumber" label="ABHA number or address" icon="badge" value={form.abhaNumber} onChange={setField('abhaNumber')} error={errors.abhaNumber} maxLength={40} hint="14 digits, or an address like name@abdm" />
             </div>
           </Card>
 

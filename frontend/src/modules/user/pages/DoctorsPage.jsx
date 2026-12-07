@@ -1,293 +1,173 @@
 import React, { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
-import { useUi } from '../context/contexts';
+import { Link, useSearchParams } from 'react-router';
 import { useDoctors, useSpecialties } from '../hooks/queries';
 import { ErrorState, LoadingState } from '../components/feedback/StatusViews';
 import { SampleDataNotice } from '../components/common/SampleDataNotice';
+import { DoctorAvatar, DoctorBadges, FeeText, NextSlot } from '../components/doctors/DoctorParts';
+import { CONSULT_MODES } from '../constants/config';
+import { doctorPath } from '../paths';
+import { addDays, toISODate } from '../utils/slots';
 
 const SORTS = {
-  rating: { label: 'Top rated', fn: (a, b) => b.rating - a.rating },
-  fee: { label: 'Lowest fee', fn: (a, b) => a.fee - b.fee },
-  experience: { label: 'Most experienced', fn: (a, b) => b.experienceYears - a.experienceYears }
+  relevance: 'Relevance',
+  earliest: 'Earliest available',
+  fee: 'Fee: low to high',
+  experience: 'Most experienced',
+  rating: 'Top rated'
 };
 
-const AVAILABILITY = [
-  { id: 'today', label: 'Today', icon: 'bolt', test: (d) => d.availableToday },
-  { id: 'video', label: 'Video', icon: 'videocam', test: (d) => d.modes.includes('video') },
-  { id: 'clinic', label: 'In-clinic', icon: 'apartment', test: (d) => d.modes.includes('clinic') }
-];
+const distanceKm = (a, b) => {
+  const rad = (d) => (d * Math.PI) / 180;
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(h));
+};
 
-/** "Today at 5:00 PM (Video Consultation)" -> "Today, 5:00 PM" */
-const shortSlot = (slot) => slot.replace(/\s*\(.*\)\s*$/, '').replace(' at ', ', ');
-
-const inr = (value) => `₹${value.toLocaleString('en-IN')}`;
-
-const chipClass = (active) =>
-  `shrink-0 h-8 px-3 rounded-full text-[13px] whitespace-nowrap flex items-center gap-1 transition-colors ${
-    active
-      ? 'bg-primary text-on-primary font-semibold'
-      : 'bg-surface-container-lowest text-on-surface-variant font-medium border border-[#dce4e8] hover:bg-surface-container'
-  }`;
-
+const fieldClass = 'h-9 w-full rounded-lg border border-[#cfd8e3] bg-white px-3 text-[13px] text-on-surface outline-none focus:border-[#0a5fc0]';
 export const DoctorsPage = () => {
-  const { openDoctorBooking, showToast } = useUi();
   const doctorsQuery = useDoctors();
   const specialtiesQuery = useSpecialties();
-  const doctorsData = doctorsQuery.data;
-  const doctorSpecialties = specialtiesQuery.data ?? [{ id: 'all', label: 'All', icon: 'medical_services' }];
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [availability, setAvailability] = useState(null); // 'today' | 'video' | 'clinic' | null
-  const [sortBy, setSortBy] = useState('rating');
-  const [favorites, setFavorites] = useState({});
-
-  // Selected specialty lives in the URL (?specialty=cardio) so it can be linked and survives refresh.
-  const specialty = doctorSpecialties.some((s) => s.id === searchParams.get('specialty'))
-    ? searchParams.get('specialty')
-    : 'all';
-
-  const setSpecialty = (id) => {
-    const next = new URLSearchParams(searchParams);
-    if (id === 'all') next.delete('specialty');
-    else next.set('specialty', id);
-    setSearchParams(next, { replace: true });
+  const [params, setParams] = useSearchParams();
+  const get = (k, d = '') => params.get(k) ?? d;
+  const set = (patch) => {
+    const next = new URLSearchParams(params);
+    Object.entries(patch).forEach(([k, v]) => (v === '' || v == null || v === false ? next.delete(k) : next.set(k, String(v))));
+    setParams(next, { replace: true });
   };
 
-  const toggleFav = (doc) => {
-    const next = !favorites[doc.id];
-    setFavorites((prev) => ({ ...prev, [doc.id]: next }));
-    showToast(next ? `${doc.name} saved` : `${doc.name} removed from saved`);
-  };
+  const q = get('q').trim().toLowerCase();
+  const spec = get('spec', 'all');
+  const lang = get('lang');
+  const mode = get('mode');
+  const city = get('city');
+  const gender = get('gender');
+  const when = get('when');
+  const free = get('free') === '1';
+  const sort = SORTS[get('sort')] ? get('sort') : 'relevance';
+  const minFee = get('minFee') === '' ? null : Number(get('minFee'));
+  const maxFee = get('maxFee') === '' ? null : Number(get('maxFee'));
+  const latParam = params.get('lat');
+  const lngParam = params.get('lng');
+  const here = useMemo(() => (latParam && lngParam ? { lat: Number(latParam), lng: Number(lngParam) } : null), [latParam, lngParam]);
+  const radius = Number(get('km', '10'));
 
-  const doctors = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const avail = AVAILABILITY.find((a) => a.id === availability);
-    return (doctorsData ?? [])
-      .filter((d) => specialty === 'all' || d.specialtyId === specialty)
-      .filter((d) => !avail || avail.test(d))
-      .filter(
-        (d) =>
-          !q ||
-          [d.name, d.specialty, d.hospital, d.qualifications, ...d.languages].some((f) => f.toLowerCase().includes(q))
-      )
-      .sort(SORTS[sortBy].fn);
-  }, [doctorsData, specialty, availability, searchQuery, sortBy]);
+  const allDoctors = useMemo(() => doctorsQuery.data ?? [], [doctorsQuery.data]);
+  const specialties = specialtiesQuery.data ?? [{ id: 'all', label: 'All', icon: 'medical_services' }];
 
-  const hasFilters = specialty !== 'all' || availability || searchQuery.trim();
-  const resetFilters = () => {
-    setSpecialty('all');
-    setAvailability(null);
-    setSearchQuery('');
-  };
+  const [opened] = useState(() => new Date());
+  const today = toISODate(opened);
+  const limit = { today, tomorrow: toISODate(addDays(opened, 1)), week: toISODate(addDays(opened, 7)) }[when];
+
+  const results = useMemo(() => {
+    const score = (d) => {
+      if (!q) return 0;
+      const name = d.name.toLowerCase();
+      return (name.includes(q) ? 3 : 0) + (d.specialty.toLowerCase().includes(q) ? 2 : 0) + (d.hospital.toLowerCase().includes(q) ? 1 : 0);
+    };
+    let list = allDoctors
+      .map((d) => ({ ...d, km: here && d.lat != null ? distanceKm(here, d) : null, match: score(d) }))
+      .filter((d) => (q ? d.match > 0 : true))
+      .filter((d) => spec === 'all' || d.specialtyId === spec)
+      .filter((d) => !lang || d.languages?.includes(lang))
+      .filter((d) => !mode || d.modes.includes(mode))
+      .filter((d) => !city || d.city === city)
+      .filter((d) => !gender || d.gender === gender)
+      .filter((d) => !free || d.fee === 0)
+      .filter((d) => minFee == null || d.fee >= minFee)
+      .filter((d) => maxFee == null || d.fee <= maxFee)
+      .filter((d) => !here || (d.km != null && d.km <= radius))
+      .filter((d) => !limit || (d.nextAvailable && d.nextAvailable.date <= limit && (when !== 'today' || d.nextAvailable.date === today)));
+    const when2 = (d) => (d.nextAvailable ? `${d.nextAvailable.date} ${d.nextAvailable.time}` : '9999');
+    const sorters = {
+      relevance: (a, b) => b.match - a.match || Number(!!b.promoted) - Number(!!a.promoted) || (b.rating ?? 0) - (a.rating ?? 0),
+      earliest: (a, b) => when2(a).localeCompare(when2(b)),
+      fee: (a, b) => a.fee - b.fee,
+      experience: (a, b) => b.experienceYears - a.experienceYears,
+      rating: (a, b) => (b.rating ?? 0) - (a.rating ?? 0)
+    };
+    list = [...list].sort(sorters[sort]);
+    return list;
+  }, [allDoctors, q, spec, lang, mode, city, gender, free, minFee, maxFee, here, radius, limit, when, today, sort]);
+
+  const clearAll = () => setParams(new URLSearchParams(), { replace: true });
 
   return (
-    <div className="flex flex-col w-full px-4 pt-4 pb-28 lg:px-0 lg:pt-8 lg:pb-0">
-      {/* Desktop heading (mobile header already shows "Find Doctors") */}
-      <div className="hidden lg:block mb-6">
-        <h1 className="text-[34px] leading-tight font-bold text-on-surface">Find Doctors</h1>
-        <p className="text-[15px] text-on-surface-variant mt-1">Specialists for video or in-clinic consultations</p>
+    <div className="flex flex-col w-full px-margin pt-3 pb-28 lg:px-0 lg:pt-8 lg:pb-12">
+      <div className="hidden lg:block mb-5">
+        <h1 className="text-[28px] leading-tight font-bold text-on-surface">Find a Doctor</h1>
+        <p className="text-[14px] text-on-surface-variant mt-1">Search, compare and book a consultation</p>
       </div>
+      <SampleDataNotice className="mb-2 !rounded-lg !py-1.5" />
 
-      <SampleDataNotice className="mb-3">
-        These doctors are sample data for demonstration — not real practitioners. Bookings are not sent to anyone.
-      </SampleDataNotice>
-
-      {/* Search */}
-      <div className="flex items-center h-12 lg:h-14 bg-surface-container-lowest rounded-xl border border-[#dce4e8] px-3.5 focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/10 transition-all">
-        <span className="material-symbols-outlined text-[#8a979c] text-[21px] shrink-0 mr-2.5">search</span>
-        <input
-          aria-label="Search doctors"
-          className="flex-1 min-w-0 bg-transparent text-[15px] text-on-surface placeholder:text-[#9aa6ab] focus:outline-none"
-          placeholder="Search doctor, specialty, hospital"
-          type="search"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-        />
-        {searchQuery && (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => setSearchQuery('')}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-outline hover:bg-surface-container shrink-0"
-          >
-            <span className="material-symbols-outlined text-[18px]">close</span>
-          </button>
-        )}
-      </div>
-
-      {/* Specialty chips */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 mt-3 lg:mx-0 lg:px-0 lg:flex-wrap lg:overflow-visible" aria-label="Specialty">
-        {doctorSpecialties.map((spec) => (
-          <button
-            key={spec.id}
-            type="button"
-            aria-pressed={specialty === spec.id}
-            onClick={() => setSpecialty(spec.id)}
-            className={chipClass(specialty === spec.id)}
-          >
-            {spec.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Availability + sort */}
-      <div className="flex items-center gap-2 mt-2">
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 min-w-0" aria-label="Availability">
-          {AVAILABILITY.map((a) => {
-            const active = availability === a.id;
-            return (
-              <button
-                key={a.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setAvailability(active ? null : a.id)}
-                className={chipClass(active)}
-              >
-                <span className="material-symbols-outlined text-[15px]">{a.icon}</span>
-                {a.label}
-              </button>
-            );
-          })}
+      {/* Search + sort */}
+      <div className="flex flex-col sm:flex-row gap-2">
+        <div className="relative flex-1">
+          <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-[#0a5fc0]">search</span>
+          <input
+            type="search"
+            aria-label="Search by doctor name, specialty or hospital"
+            value={get('q')}
+            onChange={(e) => set({ q: e.target.value })}
+            placeholder="Doctor name, specialty or hospital"
+            className={`${fieldClass} pl-9 h-10 rounded-full`}
+          />
         </div>
-        <label className="relative shrink-0">
-          <span className="sr-only">Sort doctors</span>
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-            className="h-8 pl-2.5 pr-7 rounded-full appearance-none bg-surface-container-lowest border border-[#dce4e8] text-[13px] font-medium text-on-surface focus:outline-none focus:border-primary"
-          >
-            {Object.entries(SORTS).map(([id, s]) => (
-              <option key={id} value={id}>
-                {s.label}
-              </option>
-            ))}
+        <div className="grid grid-cols-2 gap-2 sm:flex">
+          <select aria-label="Specialty" value={spec} onChange={(e) => set({ spec: e.target.value === 'all' ? '' : e.target.value })} className={`${fieldClass} sm:w-52`}>
+            {specialties.map((x) => <option key={x.id} value={x.id}>{x.id === 'all' ? 'All specialties' : x.label}</option>)}
           </select>
-          <span className="material-symbols-outlined text-[16px] text-on-surface-variant absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">
-            expand_more
-          </span>
-        </label>
+          <select aria-label="Sort by" value={sort} onChange={(e) => set({ sort: e.target.value === 'relevance' ? '' : e.target.value })} className={`${fieldClass} sm:w-48`}>
+            {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </div>
       </div>
 
-      {/* Result count */}
-      <div className="flex items-center justify-between mt-4 mb-2">
-        <p className="text-[13px] text-on-surface-variant">
-          <span className="font-semibold text-on-surface">{doctors.length}</span> {doctors.length === 1 ? 'doctor' : 'doctors'} found
-        </p>
-        {hasFilters && (
-          <button type="button" onClick={resetFilters} className="text-[13px] font-semibold text-primary hover:underline">
-            Clear filters
-          </button>
+      <p className="text-[12px] text-on-surface-variant mt-3 mb-2" aria-live="polite">
+        {doctorsQuery.isLoading ? '' : `${results.length} doctor${results.length === 1 ? '' : 's'} found`}
+      </p>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-4 items-start">
+        {doctorsQuery.error && !doctorsQuery.data ? (
+          <div className="lg:col-span-2"><ErrorState error={doctorsQuery.error} onRetry={doctorsQuery.reload} title="Couldn't load doctors" /></div>
+        ) : doctorsQuery.isLoading ? (
+          <div className="lg:col-span-2"><LoadingState label="Finding doctors…" /></div>
+        ) : results.length === 0 ? (
+          <div className="lg:col-span-2 py-12 px-6 text-center bg-white rounded-lg border border-[#cfd8e3]">
+            <span className="material-symbols-outlined text-[36px] text-outline">search_off</span>
+            <p className="text-[15px] font-semibold text-on-surface mt-2">No doctors match these filters</p>
+            <button type="button" onClick={clearAll} className="mt-3 h-9 px-5 rounded-lg bg-[#0a5fc0] text-white text-[13px] font-semibold">Clear all filters</button>
+          </div>
+        ) : (
+          results.map((d) => (
+            <article key={d.id} className="bg-white rounded-lg p-3 border border-[#cfd8e3] flex flex-col gap-2">
+              <div className="flex gap-3">
+                <DoctorAvatar doctor={d} size={48} className="!rounded-full" />
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-[14px] font-bold text-on-surface truncate">{d.name}</h2>
+                  <p className="text-[12px] text-on-surface-variant truncate">{d.specialty} · {d.experienceYears} yrs</p>
+                  <p className="text-[11px] text-on-surface-variant truncate">{d.hospital}{d.city ? ` · ${d.city}` : ''}{d.km != null ? ` · ${d.km.toFixed(1)} km` : ''}</p>
+                </div>
+                <div className="text-right shrink-0">
+                  <FeeText doctor={d} className="text-[14px]" />
+                  <p className="text-[11px] text-on-surface-variant whitespace-nowrap">
+                    {d.rating ? `★ ${d.rating} (${d.reviewsCount})` : 'No ratings yet'}
+                  </p>
+                </div>
+              </div>
+              <DoctorBadges doctor={d} />
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-on-surface-variant">
+                <span className="flex items-center gap-1"><span className="material-symbols-outlined text-[14px]">event_available</span>Next: <NextSlot slot={d.nextAvailable} /></span>
+                <span className="flex items-center gap-1">
+                  {d.modes.map((m) => <span key={m} className="material-symbols-outlined text-[15px]" title={CONSULT_MODES[m].label}>{CONSULT_MODES[m].icon}</span>)}
+                </span>
+                <span>{d.languages?.join(', ')}</span>
+              </div>
+              <Link to={doctorPath(d.id)} className="h-9 rounded-lg bg-[#0a5fc0] text-white text-[13px] font-semibold flex items-center justify-center hover:bg-[#084f9f]">
+                View profile & book
+              </Link>
+            </article>
+          ))
         )}
       </div>
-
-      {/* Doctor list */}
-      {doctorsQuery.error && !doctorsData ? (
-        <ErrorState error={doctorsQuery.error} onRetry={doctorsQuery.reload} title="Couldn't load doctors" />
-      ) : doctorsQuery.isLoading ? (
-        <LoadingState label="Loading doctors…" />
-      ) : doctors.length === 0 ? (
-        <div className="py-10 px-6 text-center bg-surface-container-lowest rounded-2xl border border-surface-container">
-          <span className="material-symbols-outlined text-[32px] text-outline">person_search</span>
-          <p className="text-[15px] font-semibold text-on-surface mt-1">No doctors match these filters</p>
-          <button type="button" onClick={resetFilters} className="mt-3 text-sm font-semibold text-primary hover:underline">
-            Show all doctors
-          </button>
-        </div>
-      ) : (
-        <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 lg:gap-4">
-          {doctors.map((doc) => {
-            const isFav = !!favorites[doc.id];
-            return (
-              <li key={doc.id} className="bg-surface-container-lowest rounded-2xl border border-surface-container p-3.5 flex flex-col gap-3">
-                {/* Doctor */}
-                <div className="flex gap-3">
-                  <div className="relative shrink-0">
-                    <img className="w-14 h-14 rounded-xl object-cover bg-surface-container" src={doc.avatar} alt="" />
-                    {doc.verified && !doc.isSampleData && (
-                      <span
-                        title="Verified doctor"
-                        className="material-symbols-outlined absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-primary text-on-primary flex items-center justify-center text-[12px] ring-2 ring-surface-container-lowest"
-                        style={{ fontVariationSettings: "'FILL' 1" }}
-                      >
-                        verified
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-start gap-1">
-                      <h3 className="flex-1 min-w-0 text-[15px] font-bold text-on-surface truncate">{doc.name}</h3>
-                      <button
-                        type="button"
-                        aria-pressed={isFav}
-                        aria-label={isFav ? `Remove ${doc.name} from saved` : `Save ${doc.name}`}
-                        onClick={() => toggleFav(doc)}
-                        className={`-mt-1 -mr-1 w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-                          isFav ? 'text-error' : 'text-outline hover:text-error'
-                        }`}
-                      >
-                        <span className="material-symbols-outlined text-[20px]" style={isFav ? { fontVariationSettings: "'FILL' 1" } : undefined}>
-                          favorite
-                        </span>
-                      </button>
-                    </div>
-                    <p className="text-[13px] text-on-surface-variant truncate">
-                      {doc.specialty} · {doc.experienceYears} yrs exp
-                    </p>
-                    <p className="text-[12px] text-on-surface-variant truncate flex items-center gap-1 mt-0.5">
-                      <span className="material-symbols-outlined text-[14px] text-amber-500" style={{ fontVariationSettings: "'FILL' 1" }}>
-                        star
-                      </span>
-                      <span className="font-semibold text-on-surface">{doc.rating}</span>
-                      <span>({doc.reviewsCount.toLocaleString('en-IN')})</span>
-                      <span className="truncate">· {doc.hospital}</span>
-                    </p>
-                  </div>
-                </div>
-
-                {/* Slot + fee */}
-                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-surface-container-low">
-                  <div className="min-w-0 flex items-center gap-1.5 text-[12px]">
-                    {doc.availableToday && <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />}
-                    <span className="font-semibold text-on-surface truncate">{shortSlot(doc.nextSlot)}</span>
-                    <span className="flex items-center gap-0.5 text-on-surface-variant shrink-0">
-                      {doc.modes.includes('video') && (
-                        <span className="material-symbols-outlined text-[15px]" title="Video consultation">videocam</span>
-                      )}
-                      {doc.modes.includes('clinic') && (
-                        <span className="material-symbols-outlined text-[15px]" title="In-clinic visit">apartment</span>
-                      )}
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-1 shrink-0">
-                    {doc.originalFee && <span className="text-[11px] line-through text-outline">{inr(doc.originalFee)}</span>}
-                    <span className="text-[15px] font-bold text-on-surface">{inr(doc.fee)}</span>
-                  </div>
-                </div>
-
-                {/* Actions */}
-                <div className="grid grid-cols-[auto_1fr] gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      showToast(`${doc.name} · ${doc.qualifications} · Speaks ${doc.languages.join(', ')}`)
-                    }
-                    className="h-10 px-4 rounded-xl bg-surface-container text-on-surface text-[13px] font-semibold whitespace-nowrap hover:bg-surface-container-high transition-colors"
-                  >
-                    Profile
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openDoctorBooking(doc)}
-                    className="h-10 px-4 rounded-xl bg-primary text-on-primary text-[13px] font-semibold whitespace-nowrap hover:bg-[#005a54] transition-colors"
-                  >
-                    Book appointment
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
     </div>
   );
 };

@@ -23,12 +23,89 @@ import {
   LAB_BOOKING_STATUS,
   ORDER_STATUS
 } from '../../../constants/statuses';
+import { addDays, toISODate } from '../../../utils/slots';
 
 const sample = (item) => ({ ...item, isSampleData: true });
 
+const WEEKDAYS = [1, 2, 3, 4, 5, 6];
+const standardSchedule = (extra = {}) => ({
+  days: WEEKDAYS,
+  start: '09:00',
+  end: '17:00',
+  slotMinutes: 30,
+  breaks: [['13:00', '14:00']],
+  ...extra
+});
+
+/**
+ * Extra details for the sample doctors. None of them is a real practitioner, so none is
+ * verified and none has a registration number. Distances use sample coordinates in Bengaluru.
+ */
+const DOCTOR_EXTRAS = {
+  doc_rajesh: {
+    gender: 'Male', city: 'Bengaluru', area: 'Old Airport Road', lat: 12.9585, lng: 77.649,
+    modes: ['video', 'audio', 'clinic'], schedule: standardSchedule(),
+    about: 'Sample profile. Interested in heart health, blood pressure and lifestyle-related heart conditions.'
+  },
+  doc_meenakshi: {
+    gender: 'Female', city: 'Bengaluru', area: 'Koramangala', lat: 12.9352, lng: 77.6245,
+    modes: ['video', 'clinic'], schedule: standardSchedule({ start: '10:00', end: '18:00' }), promoted: true,
+    about: 'Sample profile. Care for women during pregnancy, and for common gynaecological concerns.'
+  },
+  doc_vikram: {
+    gender: 'Male', city: 'Bengaluru', area: 'Cunningham Road', lat: 12.9876, lng: 77.5918,
+    modes: ['video', 'audio', 'clinic'], schedule: standardSchedule({ start: '09:00', end: '20:00', breaks: [['13:00', '14:30']] }),
+    about: 'Sample profile. First point of contact for fever, infections, diabetes and everyday health problems.'
+  },
+  doc_ananya: {
+    gender: 'Female', city: 'Bengaluru', area: 'Whitefield', lat: 12.9698, lng: 77.75,
+    modes: ['video', 'audio'], schedule: standardSchedule({ days: [0, 1, 2, 3, 4, 5, 6], start: '10:00', end: '19:00' }),
+    about: 'Sample profile. Heart rhythm, cholesterol and follow-up care after heart procedures.'
+  }
+};
+
+/** A sample doctor whose consultations are paid for by a sample programme. */
+const SPONSORED_DOCTOR = {
+  id: 'doc_asha',
+  name: 'Dr. Asha Patil',
+  qualifications: 'MBBS (sample profile)',
+  specialty: 'General Physician',
+  specialtyId: 'physician',
+  hospital: 'Sample Community Clinic',
+  experienceYears: 6,
+  rating: null,
+  reviewsCount: 0,
+  avatar: null,
+  fee: 0,
+  originalFee: null,
+  languages: ['English', 'Hindi', 'Kannada'],
+  modes: ['video', 'audio'],
+  gender: 'Female',
+  city: 'Bengaluru',
+  area: 'Sample area',
+  lat: 12.9716,
+  lng: 77.5946,
+  schedule: standardSchedule({ days: [1, 3, 5], start: '10:00', end: '14:00', breaks: [] }),
+  sponsored: {
+    programme: 'Sample Community Health Programme',
+    conditions: 'Sample only. Up to 2 free consultations per person each month. No real programme is behind this.',
+    maxPerMonth: 2
+  },
+  about: 'Sample profile showing how a sponsored (free) consultation appears.'
+};
+
+const buildDoctor = (doctor) => ({
+  verificationStatus: 'unverified',
+  registrationNumber: null,
+  registrationCouncil: null,
+  ...doctor,
+  ...(DOCTOR_EXTRAS[doctor.id] ?? {}),
+  verified: false
+});
+
 export const catalogue = {
   specialties: doctorSpecialties,
-  doctors: doctorsData.map(sample),
+  doctors: [...doctorsData.map(buildDoctor), buildDoctor(SPONSORED_DOCTOR)].map(sample),
   products: pharmacyProducts.map(sample),
   labPackage: sample(labFeaturedPackage),
   labTests: individualLabTests.map(sample),
@@ -121,20 +198,32 @@ export const demoAccountData = () => {
       isSampleData: true
     },
     family,
-    appointments: initialAppointments.map((apt) => ({
-      id: apt.id,
-      doctorId: apt.doctor.id,
-      doctor: doctorSnapshot(apt.doctor),
-      memberId: apt.patient.id,
-      patient: patientSnapshot(memberById[apt.patient.id]),
-      mode: 'video',
-      type: 'Video Consultation',
-      scheduledTime: apt.scheduledTime,
-      status: APPOINTMENT_STATUS.CONFIRMED,
-      fee: apt.fee,
-      paymentStatus: null,
-      createdAt: new Date().toISOString()
-    })),
+    // The sample appointment is always for tomorrow morning, so it is never in the past.
+    appointments: initialAppointments.map((apt) => {
+      const createdAt = new Date().toISOString();
+      return {
+        id: apt.id,
+        bookingId: 'APT-SAMPLE1',
+        doctorId: apt.doctor.id,
+        doctor: doctorSnapshot(apt.doctor),
+        memberId: apt.patient.id,
+        patient: patientSnapshot(memberById[apt.patient.id]),
+        mode: 'video',
+        type: 'Video Consultation',
+        date: toISODate(addDays(new Date(), 1)),
+        time: '10:00 AM',
+        durationMinutes: 30,
+        reason: 'Follow-up on blood pressure (sample appointment)',
+        symptoms: [],
+        status: APPOINTMENT_STATUS.CONFIRMED,
+        fee: apt.fee,
+        paymentId: null,
+        paymentStatus: null,
+        isSampleData: true,
+        timeline: [{ status: APPOINTMENT_STATUS.CONFIRMED, at: createdAt, note: 'Sample appointment created for the demo account' }],
+        createdAt
+      };
+    }),
     labBookings: initialLabBookings.map((b) => ({
       id: b.id,
       packageId: labFeaturedPackage.id,

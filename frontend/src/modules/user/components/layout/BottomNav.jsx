@@ -30,29 +30,29 @@ export const BottomNav = () => {
   return (
     <nav
       aria-label="Main"
-      className="lg:hidden fixed bottom-0 inset-x-0 z-40 pb-safe bg-surface/90 backdrop-blur-xl shadow-[0_-2px_12px_rgba(8,29,44,0.06)] border-t border-surface-container/60"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-40 pb-safe bg-white border-t border-surface-container"
     >
-      <div className="flex items-center justify-around h-16 px-space-xs max-w-xl mx-auto">
+      <div className="flex items-center justify-around h-14 px-1.5 w-full">
         {navItems.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
             end={item.end}
             className={({ isActive }) =>
-              `flex flex-col items-center justify-center flex-1 h-full py-space-xs gap-0.5 transition-all group min-w-[56px] active:scale-95 outline-none focus-visible:ring-2 focus-visible:ring-primary/40 rounded-xl ${
-                isActive ? 'text-primary' : 'text-on-surface-variant hover:text-on-surface'
+              `flex flex-col items-center justify-center flex-1 h-full py-1 gap-0.5 transition-all group min-w-[52px] active:scale-95 outline-none rounded-none ${
+                isActive ? 'text-[#0a5fc0]' : 'text-on-surface-variant hover:text-on-surface'
               }`
             }
           >
             {({ isActive }) => (
               <>
                 <div
-                  className={`w-10 h-7 rounded-full flex items-center justify-center transition-colors relative ${
-                    isActive ? 'bg-primary/10' : 'group-hover:bg-surface-container'
+                  className={`w-10 h-6 rounded-full flex items-center justify-center transition-colors relative ${
+                    isActive ? 'bg-[#eaf2fd]' : 'group-hover:bg-surface-container'
                   }`}
                 >
                   <span
-                    className="material-symbols-outlined text-[22px]"
+                    className="material-symbols-outlined text-[20px]"
                     style={isActive ? { fontVariationSettings: "'FILL' 1" } : undefined}
                   >
                     {item.icon}
@@ -68,7 +68,7 @@ export const BottomNav = () => {
                     </span>
                   )}
                 </div>
-                <span className={`text-[11px] leading-none ${isActive ? 'font-bold' : 'font-medium'}`}>
+                <span className={`text-[11px] leading-none pb-0.5 border-b-2 ${isActive ? 'font-bold border-[#0a5fc0]' : 'font-medium border-transparent'}`}>
                   {item.label}
                 </span>
               </>

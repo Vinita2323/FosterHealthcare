@@ -249,7 +249,7 @@ export const pharmacyProducts = [
 
 export const labFeaturedPackage = {
   id: 'pkg_full_body_84',
-  title: 'Cura Comprehensive Full Body Health Package',
+  title: 'Foster Comprehensive Full Body Health Package',
   parametersCount: 84,
   badge: 'Best Seller • Recommended',
   discount: '62% OFF',
@@ -326,7 +326,7 @@ export const labCategories = [
 export const initialLabBookings = [
   {
     id: 'lab_book_01',
-    testTitle: 'Cura Comprehensive Full Body Health Package',
+    testTitle: 'Foster Comprehensive Full Body Health Package',
     patient: familyMembers[1],
     dateSlot: 'Tomorrow, 07:00 AM - 08:00 AM',
     mode: 'Home Sample (Free)',

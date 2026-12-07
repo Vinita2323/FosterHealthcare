@@ -174,6 +174,15 @@ const maskEmail = (v) => (v ? v.replace(/^(.).*(@.*)$/, '$1•••$2') : '—'
 const maskPhone = (v) => (v ? `${String(v).replace(/\D/g, '').slice(0, 2)}••••••${String(v).replace(/\D/g, '').slice(-2)}` : '—');
 const maskDob = (v) => (v ? `••/••/${v.slice(0, 4)}` : '—');
 const maskPolicy = (v) => (v ? `••••${String(v).slice(-4)}` : '—');
+/** A 14-digit ABHA number (dashes optional) or an ABHA address such as name@abdm. Entered by the user; never verified here. */
+const checkAbha = (value) => {
+  const text = String(value ?? '').trim();
+  if (!text) return null;
+  const digits = text.replace(/[\s-]/g, '');
+  if (/^\d{14}$/.test(digits)) return `${digits.slice(0, 2)}-${digits.slice(2, 6)}-${digits.slice(6, 10)}-${digits.slice(10)}`;
+  if (/^[a-z0-9._]{4,32}@(abdm|sbx)$/i.test(text)) return text.toLowerCase();
+  fail(422, 'validation_error', 'Enter a 14-digit ABHA number or an address like name@abdm.', 'abhaNumber');
+};
 const plain = (v) => (v ? String(v) : '—');
 
 const logChange = (userId, field, label, from, to, mask = plain) => {
@@ -218,6 +227,8 @@ export const me = {
     if (body && 'gender' in body) set('gender', 'Gender', optionalChoice(body.gender, GENDERS, 'gender', 'gender'));
     if (body && 'bloodGroup' in body) set('bloodGroup', 'Blood group', optionalChoice(body.bloodGroup, BLOOD_GROUPS, 'bloodGroup', 'blood group'));
     if (body && 'language' in body) set('language', 'Preferred language', optionalChoice(body.language, LANGUAGES, 'language', 'language') || 'English');
+
+    if (body && 'abhaNumber' in body) set('abhaNumber', 'ABHA number or address', checkAbha(body.abhaNumber), maskPolicy);
 
     const stored = table.get('profile', {});
     let profile = stored;

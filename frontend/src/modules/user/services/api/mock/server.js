@@ -11,205 +11,17 @@
  * To test how screens handle failures, set a failure rate in the browser console:
  *   localStorage.setItem('curahealth:v1:mock:failureRate', '0.3')   // 30% of requests fail
  */
-import { sharedTable, userTable, newId, newOrderNumber } from './db';
-import { catalogue, patientSnapshot, doctorSnapshot } from './seed';
-import { APPOINTMENT_STATUS, LAB_BOOKING_STATUS, ORDER_STATUS } from '../../../constants/statuses';
-import { availableSlots, formatSlot, isValidBookingDate } from '../../../utils/slots';
-import { ageFromDob } from '../../../utils/age';
-import { fail, clone, requireString } from './helpers';
+import { sharedTable } from './db';
+import { fail, clone } from './helpers';
 import { ensureUserData, resolveSession } from './accounts';
 import { auth, me, family, privacy } from './identity';
-
-const MAX_ITEM_QTY = 20;
+import { doctors, appointments, payments, notifications, consultations, prescriptions, upgradeAppointments } from './care';
+import { releaseExpiredHolds } from './schedule';
+import { records, shares } from './records';
+import { labs, pharmacy, orders } from './commerce';
+import { hospitals, seva, emergency, content } from './civic';
 
 const delay = () => new Promise((resolve) => setTimeout(resolve, 250 + Math.random() * 350));
-
-/** The family member a booking or order is for. Members who manage their own account are view-only. */
-const findMember = (user, memberId) => {
-  const member = userTable(user.id).get('family', []).find((m) => m.id === memberId);
-  if (!member) fail(422, 'validation_error', 'Choose who this booking is for.', 'memberId');
-  if (member.manageMode === 'self' && member.relation !== 'Self') {
-    fail(403, 'view_only', `${member.name} manages their own account, so you can only view their information.`, 'memberId');
-  }
-  return { ...member, age: member.dob ? ageFromDob(member.dob) : member.age ?? null };
-};
-
-/** Returns the earlier result when the same request is sent twice (e.g. a double tap). */
-const withIdempotency = (user, key, create) => {
-  if (typeof key !== 'string' || key.length < 8) return create();
-  const table = userTable(user.id);
-  const seen = table.get('idempotency', {});
-  if (seen[key]) return seen[key];
-  const result = create();
-  table.set('idempotency', { ...seen, [key]: result });
-  return result;
-};
-
-const doctors = {
-  specialties() {
-    return catalogue.specialties;
-  },
-  list() {
-    return catalogue.doctors;
-  },
-  get({ params }) {
-    const doctor = catalogue.doctors.find((d) => d.id === params.id);
-    if (!doctor) fail(404, 'not_found', 'Doctor not found.');
-    return doctor;
-  }
-};
-
-const appointments = {
-  list({ user }) {
-    return userTable(user.id).get('appointments', []);
-  },
-
-  create({ user, body }) {
-    return withIdempotency(user, body?.idempotencyKey, () => {
-      const doctor = catalogue.doctors.find((d) => d.id === body?.doctorId);
-      if (!doctor) fail(422, 'validation_error', 'Choose a doctor.', 'doctorId');
-      if (!doctor.modes.includes(body?.mode)) {
-        fail(422, 'validation_error', 'This doctor does not offer that consultation type.', 'mode');
-      }
-      const member = findMember(user, body?.memberId);
-      const { date, time } = body || {};
-      if (!isValidBookingDate(date)) fail(422, 'validation_error', 'Choose a date within the next 30 days.', 'date');
-      if (typeof time !== 'string' || !/^\d{2}:\d{2} (AM|PM)$/.test(time) || !availableSlots(date, new Date(), [time]).includes(time)) {
-        fail(422, 'validation_error', 'That time is no longer available. Please choose another.', 'time');
-      }
-
-      // A slot can hold only one booking, across all accounts.
-      const lockKey = `${doctor.id}|${date}|${time}`;
-      const locks = sharedTable.get('slotLocks', {});
-      if (locks[lockKey]) {
-        fail(409, 'slot_taken', 'This slot was just booked by someone else. Please choose another time.', 'time');
-      }
-
-      const appointment = {
-        id: newId('apt'),
-        doctorId: doctor.id,
-        doctor: doctorSnapshot(doctor),
-        memberId: member.id,
-        patient: patientSnapshot(member),
-        mode: body.mode,
-        type: body.mode === 'clinic' ? 'Clinic Visit' : 'Video Consultation',
-        date,
-        time,
-        scheduledTime: formatSlot(date, time),
-        status: APPOINTMENT_STATUS.CONFIRMED,
-        fee: doctor.fee,
-        paymentStatus: null,
-        createdAt: new Date().toISOString()
-      };
-
-      sharedTable.set('slotLocks', { ...locks, [lockKey]: appointment.id });
-      const table = userTable(user.id);
-      table.set('appointments', [appointment, ...table.get('appointments', [])]);
-      return appointment;
-    });
-  }
-};
-
-const labs = {
-  catalogue() {
-    return { package: catalogue.labPackage, tests: catalogue.labTests, categories: catalogue.labCategories };
-  },
-
-  listBookings({ user }) {
-    return userTable(user.id).get('labBookings', []);
-  },
-
-  createBooking({ user, body }) {
-    return withIdempotency(user, body?.idempotencyKey, () => {
-      const pkg = catalogue.labPackage;
-      if (body?.packageId !== pkg.id) fail(422, 'validation_error', 'Choose a test package.', 'packageId');
-      const member = findMember(user, body?.memberId);
-      const dateSlot = requireString(body?.dateSlot, 'dateSlot', 'Time slot', { max: 80 });
-      if (!['home', 'lab'].includes(body?.mode)) fail(422, 'validation_error', 'Choose home collection or a lab visit.', 'mode');
-      const address = body.mode === 'home' ? requireString(body?.address, 'address', 'Collection address', { min: 5 }) : null;
-
-      const booking = {
-        id: newId('labbk'),
-        packageId: pkg.id,
-        testTitle: pkg.title,
-        memberId: member.id,
-        patient: patientSnapshot(member),
-        dateSlot,
-        mode: body.mode === 'home' ? 'Home sample collection' : 'Walk-in to lab',
-        address,
-        status: LAB_BOOKING_STATUS.BOOKED,
-        price: pkg.price,
-        paymentStatus: null,
-        createdAt: new Date().toISOString()
-      };
-      const table = userTable(user.id);
-      table.set('labBookings', [booking, ...table.get('labBookings', [])]);
-      return booking;
-    });
-  }
-};
-
-const pharmacy = {
-  products() {
-    return catalogue.products;
-  }
-};
-
-const orders = {
-  list({ user }) {
-    return userTable(user.id).get('orders', []);
-  },
-
-  get({ user, params }) {
-    const order = userTable(user.id).get('orders', []).find((o) => o.id === params.id);
-    if (!order) fail(404, 'not_found', 'Order not found.');
-    return order;
-  },
-
-  create({ user, body }) {
-    return withIdempotency(user, body?.idempotencyKey, () => {
-      const lines = Array.isArray(body?.items) ? body.items : [];
-      if (lines.length === 0) fail(422, 'validation_error', 'Your cart is empty.', 'items');
-      // Prices always come from the catalogue, never from the request.
-      const items = lines.map(({ productId, qty }) => {
-        const product = catalogue.products.find((p) => p.id === productId);
-        if (!product) fail(422, 'validation_error', 'An item in your cart is no longer available.', 'items');
-        if (!Number.isInteger(qty) || qty < 1 || qty > MAX_ITEM_QTY) {
-          fail(422, 'validation_error', `You can order 1–${MAX_ITEM_QTY} of each item.`, 'items');
-        }
-        return {
-          productId,
-          name: product.name,
-          pack: product.pack,
-          image: product.image,
-          qty,
-          price: product.price,
-          mrp: product.mrp,
-          requiresRx: product.requiresRx
-        };
-      });
-      const address = requireString(body?.address, 'address', 'Delivery address', { min: 5 });
-      const member = findMember(user, body?.memberId);
-
-      const order = {
-        id: newOrderNumber(),
-        placedAt: new Date().toISOString(),
-        status: ORDER_STATUS.PLACED,
-        eta: null,
-        items,
-        total: items.reduce((sum, i) => sum + i.price * i.qty, 0),
-        savings: items.reduce((sum, i) => sum + (i.mrp - i.price) * i.qty, 0),
-        address,
-        memberId: member.id,
-        patient: patientSnapshot(member),
-        paymentStatus: null
-      };
-      const table = userTable(user.id);
-      table.set('orders', [order, ...table.get('orders', [])]);
-      return order;
-    });
-  }
-};
 
 // ---------------------------------------------------------------------------
 // Router
@@ -255,19 +67,74 @@ const ROUTES = [
   ['GET', '/doctors/specialties', doctors.specialties, PUBLIC],
   ['GET', '/doctors', doctors.list, PUBLIC],
   ['GET', '/doctors/:id', doctors.get, PUBLIC],
+  ['GET', '/doctors/:id/availability', doctors.availability, PUBLIC],
   ['GET', '/appointments', appointments.list],
   ['POST', '/appointments', appointments.create],
+  ['GET', '/appointments/:id', appointments.get],
+  ['GET', '/appointments/:id/cancel-preview', appointments.cancelPreview],
+  ['POST', '/appointments/:id/cancel', appointments.cancel],
+  ['POST', '/appointments/:id/reschedule', appointments.reschedule],
+  ['GET', '/payments', payments.list],
+  ['POST', '/payments', payments.createOrder],
+  ['GET', '/payments/:id', payments.get],
+  ['POST', '/payments/:id/confirm', payments.confirm],
+  ['GET', '/notifications', notifications.list],
+  ['POST', '/notifications/read-all', notifications.markAllRead],
+  ['POST', '/notifications/:id/read', notifications.markRead],
+  ['POST', '/consultations/:id/session', consultations.createSession],
+  ['POST', '/consultations/:id/end', consultations.end],
+  ['GET', '/prescriptions', prescriptions.list],
   ['GET', '/labs/catalogue', labs.catalogue, PUBLIC],
+  ['GET', '/labs/serviceability', labs.serviceability, PUBLIC],
+  ['GET', '/labs/slots', labs.slots, PUBLIC],
   ['GET', '/lab-bookings', labs.listBookings],
   ['POST', '/lab-bookings', labs.createBooking],
+  ['GET', '/lab-bookings/:id', labs.getBooking],
+  ['GET', '/lab-bookings/:id/cancel-preview', labs.cancelPreview],
+  ['POST', '/lab-bookings/:id/cancel', labs.cancel],
   ['GET', '/pharmacy/products', pharmacy.products, PUBLIC],
+  ['GET', '/pharmacy/pharmacies', pharmacy.pharmacies, PUBLIC],
   ['GET', '/orders', orders.list],
+  ['POST', '/orders', orders.create],
   ['GET', '/orders/:id', orders.get],
-  ['POST', '/orders', orders.create]
+  ['POST', '/orders/:id/proposal', orders.decideProposal],
+  ['POST', '/orders/:id/cancel', orders.cancel],
+  ['POST', '/orders/:id/return', orders.requestReturn],
+  ['GET', '/orders/:id/invoice', orders.invoice],
+  ['GET', '/records', records.list],
+  ['POST', '/records', records.upload],
+  ['GET', '/records/:id', records.get],
+  ['DELETE', '/records/:id', records.remove],
+  ['POST', '/records/:id/file', records.file],
+  ['POST', '/records/:id/view', records.view],
+  ['GET', '/records/:id/access', records.access],
+  ['GET', '/shares', shares.list],
+  ['POST', '/shares', shares.create],
+  ['POST', '/shares/:id/revoke', shares.revoke],
+  ['GET', '/shares/:id/provider-view', shares.providerView],
+  ['GET', '/hospitals', hospitals.list, PUBLIC],
+  ['GET', '/hospitals/:id', hospitals.get, PUBLIC],
+  ['POST', '/hospitals/:id/report', hospitals.report],
+  ['GET', '/seva/programmes', seva.programmes, PUBLIC],
+  ['GET', '/seva/cases', seva.listCases],
+  ['POST', '/seva/cases', seva.createCase],
+  ['GET', '/seva/cases/:id', seva.getCase],
+  ['POST', '/seva/cases/:id/documents', seva.addDocuments],
+  ['POST', '/seva/cases/:id/reconsider', seva.reconsider],
+  ['GET', '/emergency/partners', emergency.partners, PUBLIC],
+  ['GET', '/emergency/alerts', emergency.listAlerts],
+  ['POST', '/emergency/alerts', emergency.alertContacts],
+  ['GET', '/emergency/requests', emergency.listRequests],
+  ['POST', '/emergency/requests', emergency.createRequest],
+  ['GET', '/emergency/requests/:id', emergency.getRequest],
+  ['POST', '/emergency/requests/:id/close', emergency.closeRequest],
+  ['GET', '/content', content.list, PUBLIC]
 ];
 
 const matchRoute = (method, path) => {
-  const parts = path.split('?')[0].split('/').filter(Boolean);
+  const [pathOnly, queryString = ''] = path.split('?');
+  const query = Object.fromEntries(new URLSearchParams(queryString));
+  const parts = pathOnly.split('/').filter(Boolean);
   for (const [routeMethod, pattern, handler, options = {}] of ROUTES) {
     if (routeMethod !== method) continue;
     const patternParts = pattern.split('/').filter(Boolean);
@@ -280,7 +147,7 @@ const matchRoute = (method, path) => {
       }
       return p === parts[i];
     });
-    if (ok) return { handler, params, needsAuth: options.auth !== false };
+    if (ok) return { handler, params, query, needsAuth: options.auth !== false };
   }
   return null;
 };
@@ -301,8 +168,12 @@ export const mockTransport = async ({ method, path, body, token }) => {
     if (expired) fail(401, 'session_expired', 'Your session has expired. Please log in again.');
     fail(401, 'unauthorized', 'Your session has ended. Please log in again.');
   }
-  if (user) ensureUserData(user);
+  if (user) {
+    ensureUserData(user);
+    upgradeAppointments(user);
+  }
+  releaseExpiredHolds();
 
-  const result = await route.handler({ body: clone(body), params: route.params, user, token });
+  const result = await route.handler({ body: clone(body), params: route.params, query: route.query, user, token });
   return clone(result);
 };
