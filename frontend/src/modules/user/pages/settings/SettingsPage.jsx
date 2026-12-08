@@ -21,25 +21,12 @@ const LinkRow = ({ to, icon, title, hint }) => (
   </Link>
 );
 
-/** Downloads the user's own data as a JSON file. */
-const downloadJson = (data) => {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `curahealth-my-data-${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-};
-
 /** /user/settings */
 export const SettingsPage = () => {
   const { user, logout, updateUser } = useAuth();
   const { profile } = usePatient();
   const { showToast } = useUi();
   const { data: account, reload } = useAccountStatus();
-  const [exporting, setExporting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -50,18 +37,6 @@ export const SettingsPage = () => {
       showToast('Language preference saved');
     } catch (err) {
       showToast(errorMessage(err), 'error');
-    }
-  };
-
-  const exportData = async () => {
-    setExporting(true);
-    try {
-      downloadJson(await privacyApi.exportData());
-      showToast('Your data was downloaded');
-    } catch (err) {
-      showToast(errorMessage(err), 'error');
-    } finally {
-      setExporting(false);
     }
   };
 
@@ -82,7 +57,7 @@ export const SettingsPage = () => {
   const requestedAt = account?.deletionRequestedAt;
 
   return (
-    <PageShell title="Settings" subtitle="Language, notifications, privacy and your data." back={{ to: USER_PATHS.profile, label: 'My profile' }}>
+    <PageShell title="Settings" subtitle="Language, notifications and privacy." back={{ to: USER_PATHS.profile, label: 'My profile' }}>
       <div className="flex flex-col gap-4">
         <Card title="Language">
           <SelectField id="language" label="Preferred language" icon="translate" value={profile.language || 'English'} onChange={changeLanguage} options={LANGUAGES} placeholder="English" hint="Your choice is saved. App text is English only for now." />
@@ -94,16 +69,6 @@ export const SettingsPage = () => {
           <li><LinkRow to={USER_PATHS.emergencyContacts} icon="contact_phone" title="Emergency contacts" hint="People shown first on the SOS screen" /></li>
           <li><LinkRow to={USER_PATHS.family} icon="family_restroom" title="Family members" hint="Manage who you book for" /></li>
         </ul>
-
-        <Card title="Your data">
-          <p className="text-[13px] text-on-surface-variant">Download a copy of the information stored for your account (profile, family, bookings, orders and consents).</p>
-          <div className="mt-3">
-            <PrimaryButton variant="secondary" onClick={exportData} loading={exporting} loadingText="Preparing...">
-              <span className="material-symbols-outlined text-[18px]">download</span>
-              Download my data
-            </PrimaryButton>
-          </div>
-        </Card>
 
         <Card title="Delete account">
           {requestedAt ? (

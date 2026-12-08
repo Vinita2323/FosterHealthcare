@@ -15,7 +15,7 @@ const CANCELLABLE = [ORDER_STATUS.PLACED, ORDER_STATUS.AWAITING_PRESCRIPTION_REV
 const Section = ({ title, children }) => (
   <section className="mt-4">
     <h2 className="text-[15px] font-bold text-on-surface mb-2">{title}</h2>
-    <div className="bg-surface-container-lowest rounded-2xl border border-surface-container p-3.5">{children}</div>
+    <div className="bg-surface-container-lowest rounded-2xl border border-surface-container p-3.5 min-w-0 break-words">{children}</div>
   </section>
 );
 
@@ -102,13 +102,13 @@ export const OrderDetailPage = () => {
   };
 
   return (
-    <div className="flex flex-col w-full px-4 pt-4 pb-28 lg:px-0 lg:pt-8 lg:pb-0 lg:max-w-3xl">
+    <div className="flex flex-col w-full min-w-0 overflow-x-hidden px-4 pt-4 pb-28 lg:overflow-visible lg:px-0 lg:pt-8 lg:pb-0 lg:max-w-3xl">
       <div className="hidden lg:block mb-6">
         <Link to={USER_PATHS.orders} className="text-[13px] font-semibold text-primary hover:underline flex items-center gap-1">
           <span className="material-symbols-outlined text-[16px]">arrow_back</span>
           My orders
         </Link>
-        <h1 className="text-[30px] leading-tight font-bold text-on-surface mt-2">Order {order.id}</h1>
+        <h1 className="text-[30px] leading-tight font-bold text-on-surface mt-2 break-words">Order {order.id}</h1>
       </div>
 
       {problem && <div className="mb-3"><FormAlert message={problem} /></div>}
@@ -123,8 +123,8 @@ export const OrderDetailPage = () => {
             <span className={`px-2 py-0.5 rounded-md text-[12px] font-semibold ${orderStatusClass(order.status)}`}>{orderStatusLabel(order.status)}</span>
             <span className="text-[12px] text-on-surface-variant">{inr(order.total)}</span>
           </div>
-          <p className="text-[12px] text-on-surface-variant mt-1"><span className="lg:hidden">{order.id} · </span>Placed {formatOrderDateTime(order.placedAt)}</p>
-          <p className="text-[12px] text-on-surface-variant">{order.pharmacy?.name}{order.pharmacy?.verificationStatus === 'verified' ? ' · Verified' : ' · Not verified (sample pharmacy)'} · {pickup ? 'Pickup' : 'Home delivery'}</p>
+          <p className="text-[12px] text-on-surface-variant mt-1 break-words"><span className="lg:hidden">{order.id} · </span>Placed {formatOrderDateTime(order.placedAt)}</p>
+          <p className="text-[12px] text-on-surface-variant break-words">{order.pharmacy?.name}{order.pharmacy?.verificationStatus === 'verified' ? ' · Verified' : ' · Not verified (sample pharmacy)'} · {pickup ? 'Pickup' : 'Home delivery'}</p>
           {order.patient?.name && <p className="text-[12px] text-on-surface-variant">For {order.patient.name}</p>}
         </div>
       </section>
@@ -152,7 +152,7 @@ export const OrderDetailPage = () => {
       {proposal && (
         <div role="alert" className="mt-3 rounded-2xl border border-primary bg-primary/5 p-3.5">
           <p className="text-[14px] font-bold text-on-surface">The pharmacy suggests a substitute</p>
-          <p className="text-[13px] mt-1"><span className="line-through text-on-surface-variant">{proposal.fromName} ({inr(proposal.oldPrice)})</span> → <strong>{proposal.toName}</strong> ({inr(proposal.newPrice)})</p>
+          <p className="text-[13px] mt-1 break-words"><span className="line-through text-on-surface-variant">{proposal.fromName} ({inr(proposal.oldPrice)})</span> → <strong>{proposal.toName}</strong> ({inr(proposal.newPrice)})</p>
           <p className="text-[12px] text-on-surface-variant mt-1">{proposal.note}</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
             <button type="button" onClick={() => decide('approve')} disabled={!!busy} className="h-10 rounded-xl bg-primary text-on-primary text-sm font-semibold disabled:opacity-60">{busy === 'approve' ? 'Please wait…' : 'Approve'}</button>
@@ -197,12 +197,12 @@ export const OrderDetailPage = () => {
       <Section title="Medicines">
         <ul className="divide-y divide-surface-container -my-2">
           {order.items.map((item) => (
-            <li key={item.productId} className="py-2.5 flex items-center gap-3">
+            <li key={item.productId} className="py-2.5 flex items-center gap-2.5 sm:gap-3 min-w-0">
               <div className="w-12 h-12 rounded-xl bg-surface-container flex items-center justify-center shrink-0 overflow-hidden">
                 {item.image ? <img src={item.image} alt="" className="w-full h-full object-cover" /> : <span className="material-symbols-outlined text-outline">medication</span>}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-[14px] font-semibold text-on-surface leading-snug">{item.name}</p>
+                <p className="text-[13px] sm:text-[14px] font-semibold text-on-surface leading-snug break-words">{item.name}</p>
                 <p className="text-[12px] text-on-surface-variant">{item.pack}</p>
                 <p className="text-[12px] text-on-surface-variant mt-0.5">{inr(item.price)} × {item.qty}</p>
               </div>
@@ -228,7 +228,7 @@ export const OrderDetailPage = () => {
       <Section title={pickup ? 'Pickup from' : 'Delivery address'}>
         <div className="flex items-start gap-2.5">
           <span className="material-symbols-outlined text-[19px] text-outline shrink-0">{pickup ? 'storefront' : 'location_on'}</span>
-          <p className="text-[13px] text-on-surface">{pickup ? order.pharmacy?.name : order.address}</p>
+          <p className="text-[13px] text-on-surface min-w-0 break-words">{pickup ? order.pharmacy?.name : order.address}</p>
         </div>
       </Section>
 

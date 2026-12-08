@@ -13,7 +13,7 @@ import { inr } from '../../utils/orders';
 const Fact = ({ label, children }) => (
   <div className="min-w-0">
     <dt className="text-[11px] uppercase tracking-wide text-on-surface-variant font-semibold">{label}</dt>
-    <dd className="text-[14px] text-on-surface mt-0.5">{children}</dd>
+    <dd className="text-[14px] text-on-surface mt-0.5 break-words">{children}</dd>
   </div>
 );
 
@@ -40,19 +40,19 @@ export const DoctorProfilePage = () => {
 
   return (
     <PageShell title={doctor.name} back={{ to: USER_PATHS.doctors, label: 'All doctors' }} wide>
-      <div className="grid lg:grid-cols-[1fr_380px] gap-4 lg:gap-6 items-start">
-        <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px] gap-4 lg:gap-6 items-start w-full min-w-0">
+        <div className="flex flex-col gap-4 min-w-0">
           <Card>
-            <div className="flex gap-4">
-              <DoctorAvatar doctor={doctor} size={84} />
+            <div className="flex gap-3 sm:gap-4">
+              <DoctorAvatar doctor={doctor} size={72} />
               <div className="min-w-0 flex-1">
-                <h2 className="text-[20px] font-bold text-on-surface">{doctor.name}</h2>
+                <h2 className="text-[17px] sm:text-[20px] font-bold text-on-surface break-words">{doctor.name}</h2>
                 <p className="text-[14px] text-on-surface-variant">{doctor.qualifications}</p>
                 <p className="text-[14px] text-on-surface-variant">{doctor.specialty} · {doctor.experienceYears} years of experience</p>
                 <div className="mt-2"><DoctorBadges doctor={doctor} /></div>
               </div>
             </div>
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 mt-4 pt-4 border-t border-surface-container">
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3 mt-4 pt-4 border-t border-surface-container">
               <Fact label="Affiliation">{doctor.hospital}{doctor.area ? `, ${doctor.area}` : ''}{doctor.city ? `, ${doctor.city}` : ''}</Fact>
               <Fact label="Languages">{doctor.languages?.join(', ') || 'Not provided'}</Fact>
               <Fact label="Consultation types">{doctor.modes.map((m) => CONSULT_MODES[m].short).join(' · ')}</Fact>
@@ -96,7 +96,7 @@ export const DoctorProfilePage = () => {
           <SampleDataNotice />
         </div>
 
-        <aside className="lg:sticky lg:top-24 flex flex-col gap-3">
+        <aside className="lg:sticky lg:top-24 flex flex-col gap-3 min-w-0">
           <Card title="Book an appointment">
             {doctor.modes.length > 1 && (
               <div role="radiogroup" aria-label="Consultation type" className="flex gap-2 mb-3">

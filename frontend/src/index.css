@@ -53,6 +53,12 @@
   --color-on-primary: #ffffff;
   --color-surface-container-lowest: #ffffff;
 
+  /* Brand ramps used by the Doctor module: blue = #0a5fc0, green = #2f8f2a (same as the patient app accents). */
+  --color-brand-50: #eaf2fd; --color-brand-100: #d4e4fa; --color-brand-200: #a9c9f4; --color-brand-300: #78a8ea; --color-brand-400: #3f82db;
+  --color-brand-500: #1b6bc9; --color-brand-600: #0a5fc0; --color-brand-700: #084f9f; --color-brand-800: #073f7f; --color-brand-900: #062f60; --color-brand-950: #041d3c;
+  --color-leaf-50: #eaf6e8; --color-leaf-100: #d3ecd0; --color-leaf-200: #a8d9a2; --color-leaf-300: #78c26f; --color-leaf-400: #4aa743;
+  --color-leaf-500: #3a9a34; --color-leaf-600: #2f8f2a; --color-leaf-700: #267323; --color-leaf-800: #1f5a1d; --color-leaf-900: #184517; --color-leaf-950: #0d2a0d;
+
   --radius: 0.25rem;
   --radius-lg: 0.5rem;
   --radius-xl: 0.75rem;
